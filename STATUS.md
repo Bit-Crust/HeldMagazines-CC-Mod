@@ -9,7 +9,7 @@ Assessed 2026-11-20 against v6.2.2 source. Nothing was run in-game; findings are
 | 2025-04-08 | `archive/1-wh40k-2025-04-08/` | WH40k commit `bf33da8` (on both `main` and `behemoth`). Bandolier pair = old drive's `from-trash` copies. | Bandolier pair dead: half-renamed copy of `Base.rte/Devices/Shared/Scripts/GrenadeBandolierAttachable.lua`; rename dropped `self.rootParent`, `rootParentController`, `bandolierName`/`Key`/`Mass` assignments, and its INI definition is commented out. `HeldMagazine.lua` uses `HasStringValue`/`HasNumberValue`, which exist only on the `custom-value-synonyms` CCCP branch: Lua error on release. |
 | 2025-04-15 | `archive/2-wh40k-2025-04-15/` | Uncommitted edit in WH40k `main` (= old drive's `from-trash/HeldMagazine.lua`). | Release-API port of the above, magazine side only. WH40k has no gun-side script, so the Bolter never consumes held mags. |
 | 2025-04-26 | `archive/3-discord-2025-04-26/` | Discord post, with the thread. | First complete pair. Superseded. |
-| **2025-04-27 (newest)** | `archive/4-cccp-stash-2025-04-27/` | CCCP stash `cfc4db3ed` "HeldMagazines for magazines", kept as branch `backup/dl-stash-2-2025-04-27`; Lua and sprites from its untracked-files commit `062da0ba7`. INIs exported whole; `stash.patch` is the diff. | Working prototype. 17 Ronin weapons + Imperatus Devastator. |
+| **2025-04-27 (newest)** | `archive/4-cccp-stash-2025-04-27/` | CCCP stash "HeldMagazines for magazines" (since deleted; this archive is its only copy). Lua and sprites were untracked files in it. INIs exported whole; `stash.patch` is the diff. | Working prototype. 17 Ronin weapons + Imperatus Devastator. |
 
 ## Verified working (newest)
 
