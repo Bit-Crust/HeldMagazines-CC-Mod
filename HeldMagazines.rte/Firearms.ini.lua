@@ -23,7 +23,7 @@ if PresetMan:GetPreset("HeldDevice", "AK-47 Magazines", "HeldMagazines.rte") the
 
 	for _, firearm in ipairs(firearms) do
 		-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
-		local preset = PresetMan:GetPreset("HDFirearm", firearm[2], firearm[1]);
+		local preset = ToHDFirearm(PresetMan:GetPreset("HDFirearm", firearm[2], firearm[1]));
 		MovableMan:FindObjectByUniqueID(preset.UniqueID):AddScript("HeldMagazines.rte/Scripts/RequireHeldMagazine.lua");
 	end
 end
