@@ -22,7 +22,7 @@ function Update(self)
 
 	if ammo and self:DoneReloading() then
 		if ammo:GetNumberValue("StackRepresented") > 1 then
-			ammo:SendMessage("change_magazines", -1);
+			ammo:SendMessage("change_stack", -1);
 		else
 			rootParent:RemoveInventoryItem(ammo.ModuleName, ammo.PresetName);
 		end

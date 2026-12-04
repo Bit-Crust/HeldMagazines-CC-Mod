@@ -3,11 +3,8 @@ function Create(self)
 	self.dropQuantity = self:NumberValueExists("DropQuantity") and self:GetNumberValue("DropQuantity") or 1;
 	self.massPerStack = self:NumberValueExists("MassPerStack") and self:GetNumberValue("MassPerStack") or self.Mass / self.stack;
 	self.Mass = self.massPerStack * self.stack;
-	self.magazineAmmoIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
-end
-
-function OnAttach(self, newParent)
-	self:Activate();
+	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
+	self.stackIconAngle = 0;
 end
 
 function Update(self)
@@ -18,7 +15,6 @@ function Update(self)
 	end
 
 	rootParent = ToAHuman(rootParent);
-	self:Activate();
 
 	local stack = self.stack;
 	local mergedCount = 0;
@@ -35,17 +31,16 @@ function Update(self)
 			rootParent:RemoveInventoryItem(self.ModuleName, self.PresetName);
 		end
 
-		self:SendMessage("set_magazines", stack);
+		self:SendMessage("set_stack", stack);
 	end
 
-	-- Draw the magazine ammo icon and text.
 	if rootParent.HUDVisible and rootParent:IsPlayerControlled() and not (rootParent.Jetpack and rootParent.Jetpack:IsEmitting()) then
 		local controller = rootParent:GetController();
-		local distanceBetweenIconAndText = 2 + math.floor(self.magazineAmmoIcon:GetSpriteWidth() * 0.5);
+		local distanceBetweenIconAndText = 2 + math.floor(self.stackIcon:GetSpriteWidth() * 0.5);
 		local drawPosition = rootParent.AboveHUDPos + Vector(-distanceBetweenIconAndText, controller:IsState(Controller.PIE_MENU_ACTIVE) and -1 or 2);
 
-		PrimitiveMan:DrawBitmapPrimitive(controller.Player, drawPosition, self.magazineAmmoIcon, 0, 0, true, true);
-		drawPosition = drawPosition + Vector(distanceBetweenIconAndText, -self.magazineAmmoIcon:GetSpriteHeight() * 0.5);
+		PrimitiveMan:DrawBitmapPrimitive(controller.Player, drawPosition, self.stackIcon, self.stackIconAngle, 0, true, true);
+		drawPosition = drawPosition + Vector(distanceBetweenIconAndText, -self.stackIcon:GetSpriteHeight() * 0.5);
 		PrimitiveMan:DrawTextPrimitive(controller.Player, drawPosition, tostring(self.stack), true, 0);
 	end
 end
@@ -55,9 +50,9 @@ function OnMessage(self, message, context)
 		return;
 	end
 
-	if message == "change_magazines" then
+	if message == "change_stack" then
 		self.stack = self.stack + context;
-	elseif message == "set_magazines" then
+	elseif message == "set_stack" then
 		self.stack = context;
 	else
 		return;
@@ -70,16 +65,21 @@ end
 function OnDetach(self, oldParent)
 	local rootParent = oldParent:GetRootParent();
 
-	-- Swaps and pickups detach while still activated from last frame; drops and equips come after the engine deactivates held devices.
-	if self:IsActivated() or not IsAHuman(rootParent) or self.stack <= self.dropQuantity then
+	if not IsAHuman(rootParent) or self.stack <= self.dropQuantity then
 		return;
 	end
 
 	rootParent = ToAHuman(rootParent);
-	rootParent.UpperBodyState = AHuman.WEAPON_READY;
+
+	-- The engine gives no detach reason; drops and throws detach mid-update, while the drop input or throw state is still set.
+	if not (rootParent:GetController():IsState(Controller.WEAPON_DROP) or rootParent.UpperBodyState == AHuman.THROWING_RELEASE) then
+		return;
+	end
 
 	local remainder = self:Clone();
-	remainder:SendMessage("set_magazines", self.stack - self.dropQuantity);
+	-- Clones keep the activation, which for a thrown device is a lit fuse.
+	remainder:Deactivate();
+	remainder:SendMessage("set_stack", self.stack - self.dropQuantity);
 
 	-- Nothing bound adds to the front of the inventory, so it is rebuilt to put the remainder first.
 	local items = {};
@@ -94,5 +94,5 @@ function OnDetach(self, oldParent)
 		rootParent:AddInventoryItem(item);
 	end
 
-	self:SendMessage("set_magazines", self.dropQuantity);
+	self:SendMessage("set_stack", self.dropQuantity);
 end

@@ -10,13 +10,15 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 
 - `Index.ini` includes the held items, then runs `Firearms.ini.lua`.
 - `Firearms.ini.lua` adds `Scripts/RequireHeldMagazine.lua` to each gun preset at load. `GetPreset` returns a const preset; `MovableMan:FindObjectByUniqueID` returns the same preset as non-const. Clones load every script in the preset's script list, so every gun spawned afterwards has it.
+- `Scripts/HeldStack.lua` is the stacking script for any held item. `Scripts/HeldStackThrown.lua` goes after it on thrown devices (it reads `massPerStack` and `stack`, so script order matters); nothing uses it yet.
 - `Devices/Ronin/Ronin.ini` (17 items) and `Devices/Imperatus/Imperatus.ini` (Devastator) define the held items. Only the moon clip, stripper clip and the two shell boxes are our own sprites; the rest point into `Ronin.rte` and `Imperatus.rte`.
 
 ## Mechanics
 
-- **Stack state.** `StackRepresented` (a NumberValue, so it survives saves) is the count. It changes only through the `change_magazines` and `set_magazines` messages, which keep `Mass = MassPerStack × StackRepresented`. Any scripted call initializes an object's scripts first, so messages reach clones and bought items that have never run `Create`.
+- **Stack state.** `StackRepresented` (a NumberValue, so it survives saves) is the count. It changes only through the `change_stack` and `set_stack` messages, which keep `Mass = MassPerStack × StackRepresented`. Any scripted call initializes an object's scripts first, so messages reach clones and bought items that have never run `Create`.
 - **Merging.** While a stack is held, it absorbs every stack of its preset in the inventory, wherever it sits.
-- **Drop vs. swap.** Next/prev and pickup detach while `IsActivated()` is still true from last frame (`AHuman.cpp:1567`, `1904`); drop and the `Equip*` functions detach after `Deactivate()`. A deactivated detach splits off `DropQuantity` and puts the rest at the front of the inventory. `OnDetach` runs before the arm clears its held device (`MOSRotating.cpp:1454` vs `1459`), so `AddInventoryItem` appends there and doesn't equip.
+- **Drop vs. swap.** A detach splits off `DropQuantity` and puts the rest at the front of the inventory only while the holder's controller is in `WEAPON_DROP` (`AHuman.cpp:1843`; pie-menu and AI drops set it too, `583`) or `UpperBodyState` is `THROWING_RELEASE` (set before the arm releases, `1741-1745`). Swaps, pickups, `Equip*`, death and the inventory menu's drop button move the whole stack. The remainder is deactivated, since clones keep activation and a thrown device's is a lit fuse. `OnDetach` runs before the arm clears its held device (`MOSRotating.cpp:1454` vs `1459`), so `AddInventoryItem` appends there and doesn't equip. After a throw, the engine equips the next inventory item (`1768`), which is the remainder.
+- **Throwing.** Throw velocity is divided by `sqrt(Mass + 1)` of the held device at release (`ThrownDevice.cpp:100`), so `HeldStackThrown.lua` holds one unit's mass during `THROWING_PREP`.
 - **Pickup.** Picking up a stack while holding one puts the held one into the inventory whole; the picked-up one then absorbs it. No `ToDelete`, no `ItemInReach`.
 - **Reloading.** The gun is `Reloadable` exactly while its holder carries matching ammo. Unsetting `Reloadable` also cancels a reload in progress, so losing the ammo mid-reload gets nothing loaded. `DoneReloading()` is seen once per reload (`HDFirearm.cpp:678`, `865-876`) and consumes one count. The SPAS 12, Model 590 and Kar98k reload one round at a time through `ShotgunReload.lua`, so they consume one round per reload.
 
@@ -34,8 +36,8 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 
 ## Known issues
 
-1. `Equip*` paths (AI, pie-menu equips, Lua) still split stacks, because they deactivate before detaching. The total is kept, and the stacks re-merge as soon as either one is held.
+1. Drop/throw detection reads input state during `OnDetach`; that the state is still set there is from reading the source, not verified in-game.
 2. HUD shows only the held stack's count, not the total carried.
 3. Gold value doesn't scale with stack size.
-4. Holding fire while dropping makes the drop read as a swap (no split; whole stack dropped). Minor.
+4. A drop with both arms full moves the background-arm item to the foreground arm while `WEAPON_DROP` is set, which would split a stack held in the background arm. No current stack is one-handed.
 5. Devastator stack (3 magazines, 4 kg each) is a placeholder; the prototype gave it one magazine on the old schema.
