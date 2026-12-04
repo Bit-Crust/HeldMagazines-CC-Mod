@@ -6,6 +6,18 @@ function Create(self)
 	self.goldPerStack = self:GetGoldValue(0, 1, 1) / self.stack;
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
 	self.stackIconAngle = 0;
+
+	-- Pickup finds only what gets hit by MOs, and the stack's own sprite is empty, so its attachments must be hittable while loose.
+	for attachable in self.Attachables do
+		attachable.GetsHitByMOs = self:GetParent() == nil;
+	end
+end
+
+function OnAttach(self, newParent)
+	-- GetsHitByMOsWhenHeld covers only the stack itself, not its attachments.
+	for attachable in self.Attachables do
+		attachable.GetsHitByMOs = false;
+	end
 end
 
 function Update(self)
@@ -66,6 +78,10 @@ function OnMessage(self, message, context)
 end
 
 function OnDetach(self, oldParent)
+	for attachable in self.Attachables do
+		attachable.GetsHitByMOs = true;
+	end
+
 	local rootParent = oldParent:GetRootParent();
 
 	if not IsAHuman(rootParent) or self.stack <= self.dropQuantity then

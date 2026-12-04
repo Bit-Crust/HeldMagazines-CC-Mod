@@ -19,14 +19,13 @@ do
 
 	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/RequireHeldMagazine.lua");
 	-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
-	local stereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMagazines.rte")).UniqueID));
-	local stereotypeName = stereotype.PresetName;
-	local magazinesPerStack = stereotype:GetNumberValue("MagazinesPerStack");
-	local magazineLoadsPerRoundStack = stereotype:GetNumberValue("MagazineLoadsPerRoundStack");
-	local goldValuePerFirearmValue = stereotype:GetNumberValue("GoldValuePerFirearmValue");
-	stereotype:RemoveNumberValue("MagazinesPerStack");
-	stereotype:RemoveNumberValue("MagazineLoadsPerRoundStack");
-	stereotype:RemoveNumberValue("GoldValuePerFirearmValue");
+	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMagazines.rte")).UniqueID));
+	local magazinesPerStack = magazineStereotype:GetNumberValue("MagazinesPerStack");
+	local magazineLoadsPerRoundStack = magazineStereotype:GetNumberValue("MagazineLoadsPerRoundStack");
+	local goldValuePerFirearmValue = magazineStereotype:GetNumberValue("GoldValuePerFirearmValue");
+	magazineStereotype:RemoveNumberValue("MagazinesPerStack");
+	magazineStereotype:RemoveNumberValue("MagazineLoadsPerRoundStack");
+	magazineStereotype:RemoveNumberValue("GoldValuePerFirearmValue");
 
 	local handMadeStacks = {};
 
@@ -49,85 +48,93 @@ do
 
 				if not firearm:HasScript(requireHeldMagazinePath) and firearm.Buyable and firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0 then
 					local magazineName = firearm:GetNextMagazineName();
+					local key = firearm.ModuleID .. "/" .. magazineName;
+					local stack = stacksByKey[key];
 
-					local handMadeStack = handMadeStacks[magazineName];
-
-					if handMadeStack then
-						if PresetMan:AddPreset(handMadeStack, firearm.ModuleID, false, "Same") then
-							table.insert(firearmsToHook, firearm);
-						end
-					else
-						local key = firearm.ModuleID .. "/" .. magazineName;
-						local stack = stacksByKey[key];
-
-						if not stack then
-							stack = { moduleID = firearm.ModuleID, magazineName = magazineName, magazine = magazine, firearms = {}, firearmNames = {} };
-							stacksByKey[key] = stack;
-							table.insert(stacks, stack);
-						end
-
-						table.insert(stack.firearms, firearm);
-						table.insert(stack.firearmNames, firearm.PresetName);
+					if not stack then
+						stack = { moduleID = firearm.ModuleID, magazineName = magazineName, magazine = magazine, handMadeStack = handMadeStacks[magazineName], firearms = {}, firearmNames = {} };
+						stacksByKey[key] = stack;
+						table.insert(stacks, stack);
 					end
+
+					table.insert(stack.firearms, firearm);
+					table.insert(stack.firearmNames, firearm.PresetName);
 				end
 			end
 		end
 	end
 
 	for _, stack in ipairs(stacks) do
-		local firearm = stack.firearms[1];
-		local magazine = stack.magazine;
-		local perRound = firearm:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
-		local spriteless = magazine:GetSpriteWidth() <= 3 and magazine:GetSpriteHeight() <= 3;
-		local attachment;
-
-		if perRound or (spriteless and firearm:IsInGroup("Weapons - CQB")) then
-			attachment = CreateAttachable("Held Shells", "HeldMagazines.rte");
-		elseif spriteless and firearm:IsInGroup("Weapons - Explosive") then
-			attachment = CreateAttachable("Held Rockets", "HeldMagazines.rte");
-		elseif spriteless then
-			attachment = CreateAttachable("Held Generic Magazine", "HeldMagazines.rte");
-		else
-			attachment = CreateMagazine(magazine.PresetName, magazine.ModuleName);
-			attachment:EnableOrDisableAllScripts(false);
-			attachment.Mass = 0;
-		end
-
-		attachment.ParentOffset = Vector();
-		attachment.JointOffset = Vector();
-		attachment.CollidesWithTerrainWhileAttached = true;
-		attachment.DeleteWhenRemovedFromParent = true;
-
-		local stackSize = perRound and magazine.Capacity * magazineLoadsPerRoundStack or magazinesPerStack;
-		local massPerStack = perRound and magazine.Mass / magazine.Capacity or magazine.Mass;
-
-		stereotype.PresetName = table.concat(stack.firearmNames, " / ") .. (perRound and " Rounds" or " Magazines");
-		stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
-		stereotype.Mass = massPerStack * stackSize;
-		stereotype:SetGoldValue(goldValuePerFirearmValue * firearm:GetGoldValue(0, 1, 1));
-		stereotype:SetNumberValue("StackRepresented", stackSize);
-		stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
-		stereotype:SetNumberValue("MassPerStack", massPerStack);
-		stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
-		stereotype:AddToGroup("Tools");
-		stereotype:AddAttachable(attachment);
-
-		if PresetMan:AddPreset(stereotype, stack.moduleID, false, "Same") then
-			for _, stackFirearm in ipairs(stack.firearms) do
-				table.insert(firearmsToHook, stackFirearm);
+		if stack.handMadeStack then
+			if PresetMan:AddPreset(stack.handMadeStack, stack.moduleID, false, "Same") then
+				for _, stackFirearm in ipairs(stack.firearms) do
+					table.insert(firearmsToHook, stackFirearm);
+				end
 			end
-		end
+		else
+			local firearm = stack.firearms[1];
+			local magazine = stack.magazine;
+			local perRound = firearm:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
+			local spriteless = magazine:GetSpriteWidth() <= 3 and magazine:GetSpriteHeight() <= 3;
+			local fallbackName;
 
-		-- A removed attachment that deletes itself is handed to MovableMan, which must not happen to one on a preset.
-		attachment.DeleteWhenRemovedFromParent = false;
-		stereotype:RemoveAttachable(attachment.UniqueID, false, false);
-		stereotype:RemoveFromGroup("Tools");
+			if perRound or (spriteless and firearm:IsInGroup("Weapons - CQB")) then
+				fallbackName = "Held Shells";
+			elseif spriteless and firearm:IsInGroup("Weapons - Explosive") then
+				fallbackName = "Held Rockets";
+			elseif spriteless then
+				fallbackName = "Held Generic Magazine";
+			end
+
+			local stereotype = magazineStereotype;
+			local attachment;
+
+			if fallbackName then
+				stereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", fallbackName .. " Stereotype", "HeldMagazines.rte")).UniqueID));
+				attachment = CreateAttachable(fallbackName, "HeldMagazines.rte");
+			else
+				attachment = CreateMagazine(magazine.PresetName, magazine.ModuleName);
+				attachment:EnableOrDisableAllScripts(false);
+				attachment.Mass = 0;
+			end
+
+			attachment.ParentOffset = Vector();
+			attachment.JointOffset = Vector();
+			attachment.CollidesWithTerrainWhileAttached = true;
+			attachment.DeleteWhenRemovedFromParent = true;
+
+			local stackSize = perRound and magazine.Capacity * magazineLoadsPerRoundStack or magazinesPerStack;
+			local massPerStack = perRound and magazine.Mass / magazine.Capacity or magazine.Mass;
+			local stereotypeName = stereotype.PresetName;
+
+			stereotype.PresetName = table.concat(stack.firearmNames, " / ") .. (perRound and " Rounds" or " Magazines");
+			stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
+			stereotype.Mass = massPerStack * stackSize;
+			stereotype:SetGoldValue(goldValuePerFirearmValue * firearm:GetGoldValue(0, 1, 1));
+			stereotype:SetNumberValue("StackRepresented", stackSize);
+			stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
+			stereotype:SetNumberValue("MassPerStack", massPerStack);
+			stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
+			stereotype:AddToGroup("Tools");
+			stereotype:AddAttachable(attachment);
+
+			if PresetMan:AddPreset(stereotype, stack.moduleID, false, "Same") then
+				for _, stackFirearm in ipairs(stack.firearms) do
+					table.insert(firearmsToHook, stackFirearm);
+				end
+			end
+
+			-- A removed attachment that deletes itself is handed to MovableMan, which must not happen to one on a preset.
+			attachment.DeleteWhenRemovedFromParent = false;
+			stereotype:RemoveAttachable(attachment.UniqueID, false, false);
+			stereotype:RemoveFromGroup("Tools");
+			stereotype.PresetName = stereotypeName;
+		end
 	end
 
-	stereotype.PresetName = stereotypeName;
-	stereotype:SetNumberValue("MagazinesPerStack", magazinesPerStack);
-	stereotype:SetNumberValue("MagazineLoadsPerRoundStack", magazineLoadsPerRoundStack);
-	stereotype:SetNumberValue("GoldValuePerFirearmValue", goldValuePerFirearmValue);
+	magazineStereotype:SetNumberValue("MagazinesPerStack", magazinesPerStack);
+	magazineStereotype:SetNumberValue("MagazineLoadsPerRoundStack", magazineLoadsPerRoundStack);
+	magazineStereotype:SetNumberValue("GoldValuePerFirearmValue", goldValuePerFirearmValue);
 
 	for _, firearm in ipairs(firearmsToHook) do
 		firearm:AddScript(requireHeldMagazinePath);
