@@ -139,4 +139,42 @@ do
 	for _, firearm in ipairs(firearmsToHook) do
 		firearm:AddScript(requireHeldMagazinePath);
 	end
+
+	local heldStackPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldStack.lua");
+	local heldBandolierPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldBandolier.lua");
+	local grenadeBandolierPath = PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/GrenadeBandolier.lua");
+
+	for module in PresetMan.Modules do
+		for entity in module.Presets do
+			if entity.ClassName == "TDExplosive" or entity.ClassName == "ThrownDevice" then
+				local bandolier = ToThrownDevice(MovableMan:FindObjectByUniqueID(ToThrownDevice(entity).UniqueID));
+				local grenadeCount = bandolier:NumberValueExists("GrenadeCount") and bandolier:GetNumberValue("GrenadeCount") or 3;
+
+				-- A GrenadeCount of -1 is an infinite bandolier, which a stack can't represent.
+				if not bandolier:HasScript(heldStackPath) and bandolier:HasScript(grenadeBandolierPath) and grenadeCount > 0 then
+					local grenadeName = bandolier:StringValueExists("GrenadeName") and bandolier:GetStringValue("GrenadeName") or "Frag Grenade";
+					local grenadeTech = bandolier:StringValueExists("GrenadeTech") and bandolier:GetStringValue("GrenadeTech") or "Base.rte";
+					local grenadeClass = bandolier:NumberValueExists("GrenadeIsThrownDevice") and "ThrownDevice" or "TDExplosive";
+					local grenadePreset = PresetMan:GetPreset(grenadeClass, grenadeName, grenadeTech);
+
+					if grenadePreset then
+						local grenade = ToThrownDevice(MovableMan:FindObjectByUniqueID(ToThrownDevice(grenadePreset).UniqueID));
+						local massPerStack = bandolier:NumberValueExists("GrenadeMass") and bandolier:GetNumberValue("GrenadeMass") or grenade.Mass;
+
+						if not grenade:HasScript(heldStackPath) then
+							grenade:AddScript(heldStackPath);
+						end
+
+						bandolier:DisableScript(grenadeBandolierPath);
+						bandolier.Mass = massPerStack * grenadeCount;
+						bandolier:SetNumberValue("StackRepresented", grenadeCount);
+						bandolier:SetNumberValue("MassPerStack", massPerStack);
+						bandolier:SetStringValue("StackOf", grenade:GetModuleAndPresetName());
+						bandolier:AddScript(heldStackPath);
+						bandolier:AddScript(heldBandolierPath);
+					end
+				end
+			end
+		end
+	end
 end

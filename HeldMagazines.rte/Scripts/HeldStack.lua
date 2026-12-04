@@ -4,8 +4,10 @@ function Create(self)
 	self.massPerStack = self:NumberValueExists("MassPerStack") and self:GetNumberValue("MassPerStack") or self.Mass / self.stack;
 	self.Mass = self.massPerStack * self.stack;
 	self.goldPerStack = self:GetGoldValue(0, 1, 1) / self.stack;
+	self.stackKey = self:StringValueExists("StackOf") and self:GetStringValue("StackOf") or self:GetModuleAndPresetName();
+	self.isThrownDevice = self:IsThrownDevice();
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
-	self.stackIconAngle = 0;
+	self.stackIconAngle = self.isThrownDevice and math.pi or 0;
 
 	-- Pickup finds only what gets hit by MOs, and the stack's own sprite is empty, so its attachments must be hittable while loose.
 	for attachable in self.Attachables do
@@ -30,19 +32,24 @@ function Update(self)
 	rootParent = ToAHuman(rootParent);
 	self.foregroundOccupied = rootParent.EquippedItem ~= nil and rootParent.EquippedItem.UniqueID ~= self.UniqueID;
 
+	if self.isThrownDevice then
+		-- Throw velocity is divided by the held mass at release, so the stack is thrown as one unit's weight.
+		self.Mass = self.massPerStack * (rootParent.UpperBodyState == AHuman.THROWING_PREP and 1 or self.stack);
+	end
+
 	local stack = self.stack;
-	local mergedCount = 0;
+	local merged = {};
 
 	for item in rootParent.Inventory do
-		if item.PresetName == self.PresetName and item.ModuleName == self.ModuleName then
+		if (item:StringValueExists("StackOf") and item:GetStringValue("StackOf") or item:GetModuleAndPresetName()) == self.stackKey then
 			stack = stack + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
-			mergedCount = mergedCount + 1;
+			table.insert(merged, { item.ModuleName, item.PresetName });
 		end
 	end
 
-	if mergedCount > 0 then
-		for _ = 1, mergedCount do
-			rootParent:RemoveInventoryItem(self.ModuleName, self.PresetName);
+	if #merged > 0 then
+		for _, names in ipairs(merged) do
+			rootParent:RemoveInventoryItem(names[1], names[2]);
 		end
 
 		self:SendMessage("set_stack", stack);
