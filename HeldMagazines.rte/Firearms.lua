@@ -28,11 +28,12 @@ do
 	stereotype:RemoveNumberValue("MagazineLoadsPerRoundStack");
 	stereotype:RemoveNumberValue("GoldValuePerFirearmValue");
 
-	local handMadeMagazineNames = {};
+	local handMadeStacks = {};
 
 	for entity in PresetMan:GetDataModule(PresetMan:GetModuleID("HeldMagazines.rte")).Presets do
 		if entity.ClassName == "HeldDevice" and ToHeldDevice(entity):StringValueExists("RepresentingMagazine") then
-			handMadeMagazineNames[ToHeldDevice(entity):GetStringValue("RepresentingMagazine")] = true;
+			local handMadeStack = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(entity).UniqueID));
+			handMadeStacks[handMadeStack:GetStringValue("RepresentingMagazine")] = handMadeStack;
 		end
 	end
 
@@ -49,8 +50,12 @@ do
 				if not firearm:HasScript(requireHeldMagazinePath) and firearm.Buyable and firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0 then
 					local magazineName = firearm:GetNextMagazineName();
 
-					if handMadeMagazineNames[magazineName] then
-						table.insert(firearmsToHook, firearm);
+					local handMadeStack = handMadeStacks[magazineName];
+
+					if handMadeStack then
+						if PresetMan:AddPreset(handMadeStack, firearm.ModuleID, false, "Same") then
+							table.insert(firearmsToHook, firearm);
+						end
 					else
 						local key = firearm.ModuleID .. "/" .. magazineName;
 						local stack = stacksByKey[key];
