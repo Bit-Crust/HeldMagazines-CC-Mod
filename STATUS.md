@@ -1,32 +1,30 @@
 # Held Magazines — Status & Open Problems
 
-Assessed 2026-11-20 against v6.2.2 source. Nothing was run in-game; findings are from reading scripts against the engine.
+Targets v6.2.2. Nothing has been run in-game yet; everything below is from reading scripts against the engine source.
 
-## Versions
+## History
 
-| Version | Archive | Origin | State |
-|---|---|---|---|
-| 2025-04-08 | `archive/1-wh40k-2025-04-08/` | WH40k commit `bf33da8` (on both `main` and `behemoth`). Bandolier pair = old drive's `from-trash` copies. | Bandolier pair dead: half-renamed copy of `Base.rte/Devices/Shared/Scripts/GrenadeBandolierAttachable.lua`; rename dropped `self.rootParent`, `rootParentController`, `bandolierName`/`Key`/`Mass` assignments, and its INI definition is commented out. `HeldMagazine.lua` uses `HasStringValue`/`HasNumberValue`, which exist only on the `custom-value-synonyms` CCCP branch: Lua error on release. |
-| 2025-04-15 | `archive/2-wh40k-2025-04-15/` | Uncommitted edit in WH40k `main` (= old drive's `from-trash/HeldMagazine.lua`). | Release-API port of the above, magazine side only. WH40k has no gun-side script, so the Bolter never consumes held mags. |
-| 2025-04-26 | `archive/3-discord-2025-04-26/` | Discord post, with the thread. | First complete pair. Superseded. |
-| **2025-04-27 (newest)** | `archive/4-cccp-stash-2025-04-27/` | CCCP stash "HeldMagazines for magazines" (since deleted; this archive is its only copy). Lua and sprites were untracked files in it. INIs exported whole; `stash.patch` is the diff. | Working prototype. 17 Ronin weapons + Imperatus Devastator. |
+The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26, CCCP stash 2025-04-27) are in commit `c3b998c` under `archive/`, with their origins in that commit's `STATUS.md`. `HeldMagazines.rte` is built from the newest one, which was written against the CCCP development branch of that time.
 
-## Verified working (newest)
+## Layout
 
-- **Reload consumption fires once per reload.** Attached scripts run inside `Attachable::Update`, called from `HDFirearm::Update` → `HeldDevice::Update` *before* reload completion (`HDFirearm.cpp:865-876`). `m_DoneReloading` is set after scripts in frame N and cleared after scripts in frame N+1 (`HDFirearm.cpp:678`), so `DoneReloading()` is seen exactly once.
-- **Pickup merge.** In `AHuman.cpp:1904-1910` the item in reach is already `RemoveMO`'d when the old held device's `OnDetach` fires, so `itemInReach and not MovableMan:ValidMO(itemInReach)` correctly means "grabbed". The merged-away stack is set `ToDelete`, and `AddToInventoryBack` rejects ToDelete items (`Actor.cpp:841`), so no duplication.
-- **Drop vs. next/prev switch.** Next/prev (`AHuman.cpp:1557`) detaches while `IsActivated()` is still true from last frame's script; drop (`AHuman.cpp:1843`) comes after the device loop calls `Deactivate()` (`AHuman.cpp:1814`). So `IsActivated()` at `OnDetach` distinguishes them.
-- **Inventory mutation while iterating** removes only from the front of a `std::deque`, and luabind's iterator has already advanced past the current element, so it's safe.
-- **Persistence.** Stack counts are NumberValues and re-read in `Create`; they survive saves.
-- **INI data.** All 17 `RepresentingMagazine` values match real v6.2.2 magazine presets. Mass = `MassPerStack × StackRepresented` everywhere except the Kar98k.
-- All bindings used exist in v6.2.2 (`DoneReloading`, `Reloadable`, `BaseReloadTime`, `GetNextMagazineName`, `RemoveInventoryItemAtIndex` (adopts), `ItemInReach`, `StringValueExists`, `EquipNamedDevice`).
+- `Index.ini` includes the held items, then runs `Firearms.ini.lua`.
+- `Firearms.ini.lua` adds `Scripts/RequireHeldMagazine.lua` to each gun preset at load. `GetPreset` returns a const preset; `MovableMan:FindObjectByUniqueID` returns the same preset as non-const. Clones load every script in the preset's script list, so every gun spawned afterwards has it.
+- `Devices/Ronin/Ronin.ini` (17 items) and `Devices/Imperatus/Imperatus.ini` (Devastator) define the held items. Only the moon clip, stripper clip and the two shell boxes are our own sprites; the rest point into `Ronin.rte` and `Imperatus.rte`.
+
+## Mechanics
+
+- **Stack state.** `StackRepresented` (a NumberValue, so it survives saves) is the count. It changes only through the `change_magazines` and `set_magazines` messages, which keep `Mass = MassPerStack × StackRepresented`. Any scripted call initializes an object's scripts first, so messages reach clones and bought items that have never run `Create`.
+- **Merging.** While a stack is held, it absorbs every stack of its preset in the inventory, wherever it sits.
+- **Drop vs. swap.** Next/prev and pickup detach while `IsActivated()` is still true from last frame (`AHuman.cpp:1567`, `1904`); drop and the `Equip*` functions detach after `Deactivate()`. A deactivated detach splits off `DropQuantity` and puts the rest at the front of the inventory. `OnDetach` runs before the arm clears its held device (`MOSRotating.cpp:1454` vs `1459`), so `AddInventoryItem` appends there and doesn't equip.
+- **Pickup.** Picking up a stack while holding one puts the held one into the inventory whole; the picked-up one then absorbs it. No `ToDelete`, no `ItemInReach`.
+- **Reloading.** The gun is `Reloadable` exactly while its holder carries matching ammo. Unsetting `Reloadable` also cancels a reload in progress, so losing the ammo mid-reload gets nothing loaded. `DoneReloading()` is seen once per reload (`HDFirearm.cpp:678`, `865-876`) and consumes one count. The SPAS 12, Model 590 and Kar98k reload one round at a time through `ShotgunReload.lua`, so they consume one round per reload.
 
 ## Decided
 
-- **Shell/cartridge stacks are intentional.** SPAS 12, Model 590 and Kar98k reload one round at a time via their own Lua, so their held stacks are distributed in rounds (24/20/15), with `DropQuantity` > 1. `IgnorableReloadPeriods` (Kar98k = 900) exists so the bolt-cycle pseudo-reloads don't consume ammo.
-- **Packaging.** Ships as its own mod, separate from WH40k. No preset redefinition needed: the gun-side script is added to existing presets through a non-const preset handle from `PresetMan` (runtime preset manipulation, already used in this mod). Rejected as worse: a `ScriptPath` hook that rewrites a dynamic init file on launch. Adding presets from Lua is possible but out of scope for now.
+- **Shell/cartridge stacks are intentional.** SPAS 12, Model 590 and Kar98k stacks are distributed in rounds (24/20/15), with `DropQuantity` > 1.
+- **Packaging.** Its own mod; guns hooked at load, no preset redefinition.
 - **AI behaviour compatibility is solvable.** Options range from less invasive tweaks to replacing a `require` cache entry before it's first populated, returning a value so it isn't reset to the base version on script reload.
-- **The listed bugs are all considered easy fixes.**
 
 ## Open — no decided solution
 
@@ -34,17 +32,10 @@ Assessed 2026-11-20 against v6.2.2 source. Nothing was run in-game; findings are
 - **Munition unit vs. magazine.** The gun's `Magazine` doesn't necessarily match the unit we distribute (shells, clips, boxes). A generic way to map held units to what a reload actually loads, beyond the per-gun special-casing, is undecided.
 - **No dynamic sprites from Lua.** Stack sprites/icons can't reflect count or contents, so many held mags will have default/placeholder inventory icons and sprites unless art is made per item.
 
-## Bugs to fix (newest version)
+## Known issues
 
-1. **Free reload.** `reloadingOverride` is set when reload is pressed with ammo present and only cleared on `DoneReloading()`. Press R on a full gun (no reload starts, flag stays), drop all ammo, and the next reload is free with nothing consumed. The same gate blocks auto-reload on empty and `ReloadFirearms(true)` on weapon switch until R is pressed.
-2. Leftover `print(self.BaseReloadTime)` inside the `IgnorableReloadPeriods` loop.
-3. **Equip paths split stacks.** `EquipFirearm`, `EquipShield`, `EquipNamedDevice` etc. (`AHuman.cpp:665`, `711`, `957`, …) call `Deactivate()` before detaching, so `OnDetach` reads it as a drop and splits. The total count is kept, but stacks only re-merge while one is held and only with matching items at the front of the inventory. Used by AI, pie-menu equips, and Lua.
-4. HUD shows only the held stack's count, not the total carried.
-5. `Create` doesn't apply `MassPerStack × StackRepresented`; Kar98k weighs 1.5 instead of 0.45 until its first count change. Gold value never scales with stack size.
-6. Gun script has no `OnDetach`; a dropped gun keeps `self.rootParent` pointing at its previous holder and could consume their ammo if a reload completes on the ground.
-7. Imperatus Devastator held mag is still on the old schema (no custom values, held item named the same as its magazine).
-8. `isThisMe` sends `is_this_me` to the holder every frame; replace with `self:GetRootParent().UniqueID == self.UniqueID`.
-9. Holding fire while dropping makes the drop read as a swap (no split; whole stack dropped). Minor.
-10. Removed-and-rejected merged stacks in the pickup path are leaked (never added to MovableMan or deleted). Memory only.
-
-Discord version only (for reference): `elseif "add_magazines" then` is always true, so any numeric message adds ammo; `rootParent.Inventory` indexes nil once the holder is gone; if ammo disappears mid-reload and is picked up again, it can consume twice.
+1. `Equip*` paths (AI, pie-menu equips, Lua) still split stacks, because they deactivate before detaching. The total is kept, and the stacks re-merge as soon as either one is held.
+2. HUD shows only the held stack's count, not the total carried.
+3. Gold value doesn't scale with stack size.
+4. Holding fire while dropping makes the drop read as a swap (no split; whole stack dropped). Minor.
+5. Devastator stack (3 magazines, 4 kg each) is a placeholder; the prototype gave it one magazine on the old schema.
