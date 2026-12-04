@@ -8,10 +8,13 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 
 ## Layout
 
-- `Index.ini` includes the held items, then runs `Firearms.ini.lua`.
-- `Firearms.ini.lua` adds `Scripts/RequireHeldMagazine.lua` to each gun preset at load. `GetPreset` returns a const preset; `MovableMan:FindObjectByUniqueID` returns the same preset as non-const. Clones load every script in the preset's script list, so every gun spawned afterwards has it.
+- `Index.ini` includes the hand-made held items, the stereotype, then `Firearms.ini`.
+- `Firearms.ini` declares an unregistered copy of `Base.rte/Test Activity` whose `ScriptPath` is `Firearms.lua`. An activity's script runs once, in the master state only, when it is read; a DataModule `ScriptPath` would also run in every threaded state and on every script reload. `CopyOf` must precede `ScriptPath`, as it replaces everything read before it.
+- `Firearms.lua` stamps one held stack per (gun module, magazine) for every buyable `Weapons` gun with a finite magazine, unless a hand-made preset already names that magazine in `RepresentingMagazine`. It edits the registry's own `Held Magazine Stereotype` (an original preset, so `PresetMan:AddPreset` accepts it; a clone made in Lua never is), adds it to the gun's module, and resets it. It then adds `Scripts/RequireHeldMagazine.lua` to every gun with a stack. `GetPreset` returns a const preset; `MovableMan:FindObjectByUniqueID` returns the same preset as non-const. Clones load every script in the preset's script list, so every gun spawned afterwards has it.
+- A stamped stack carries a copy of the gun's magazine as an attachment, with its scripts disabled and its mass zeroed. If the gun reloads round by round (`ShotgunReload.lua`), it gets `Held Shells` instead and is counted in rounds. If the magazine has no sprite, it gets `Held Shells` (`Weapons - CQB`), `Held Rockets` (`Weapons - Explosive`) or `Held Generic Magazine`. Stack size, rounds-per-stack and price relative to the gun are custom values on the stereotype.
+- `Devices/Stereotype.ini` holds the stereotype and the three fallback attachments. Their sprites are placeholders: our SPAS 12 shell box, Base's rocket and Base's battle rifle magazine.
 - `Scripts/HeldStack.lua` is the stacking script for any held item. `Scripts/HeldStackThrown.lua` goes after it on thrown devices (it reads `massPerStack` and `stack`, so script order matters); nothing uses it yet.
-- `Devices/Ronin/Ronin.ini` (17 items) and `Devices/Imperatus/Imperatus.ini` (Devastator) define the held items. Only the moon clip, stripper clip and the two shell boxes are our own sprites; the rest point into `Ronin.rte` and `Imperatus.rte`.
+- `Devices/Ronin/Ronin.ini` (17 items) and `Devices/Imperatus/Imperatus.ini` (Devastator) define the hand-made held items. Only the moon clip, stripper clip and the two shell boxes are our own sprites; the rest point into `Ronin.rte` and `Imperatus.rte`.
 
 ## Mechanics
 
@@ -25,7 +28,7 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 ## Decided
 
 - **Shell/cartridge stacks are intentional.** SPAS 12, Model 590 and Kar98k stacks are distributed in rounds (24/20/15), with `DropQuantity` > 1.
-- **Packaging.** Its own mod; guns hooked at load, no preset redefinition.
+- **Packaging.** Its own mod; guns hooked and stacks stamped at load, no preset redefinition.
 - **AI behaviour compatibility is solvable.** Options range from less invasive tweaks to replacing a `require` cache entry before it's first populated, returning a value so it isn't reset to the base version on script reload.
 
 ## Open — no decided solution
@@ -38,4 +41,6 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 
 1. Drop/throw detection reads input state during `OnDetach`; that the state is still set there is from reading the source, not verified in-game.
 2. A both-arms-full drop is told from a plain drop by whether the foreground arm held something at the stack's last `Update`; unverified in-game. No current stack is one-handed.
-3. Devastator stack (2 magazines, 4 kg each) is a placeholder, deliberately small; the prototype gave it one magazine on the old schema.
+3. Stamping runs while `HeldMagazines.rte` itself loads, so it misses guns from mods that sort after it alphabetically. There is no post-load hook in 6.2.2.
+4. Stamping was seen working at load with `-module HeldMagazines.rte` (60 stacks, 79 guns hooked); nothing about stamped stacks has been seen in an activity yet: placement of the attachment, terrain collision through its atoms, buy menu listing, merging and reloading.
+5. Devastator stack (2 magazines, 4 kg each) is a placeholder, deliberately small; the prototype gave it one magazine on the old schema.
