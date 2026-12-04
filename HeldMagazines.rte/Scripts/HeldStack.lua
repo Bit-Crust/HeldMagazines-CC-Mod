@@ -3,6 +3,7 @@ function Create(self)
 	self.dropQuantity = self:NumberValueExists("DropQuantity") and self:GetNumberValue("DropQuantity") or 1;
 	self.massPerStack = self:NumberValueExists("MassPerStack") and self:GetNumberValue("MassPerStack") or self.Mass / self.stack;
 	self.Mass = self.massPerStack * self.stack;
+	self.goldPerStack = self:GetGoldValue(0, 1, 1) / self.stack;
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
 	self.stackIconAngle = 0;
 end
@@ -15,6 +16,7 @@ function Update(self)
 	end
 
 	rootParent = ToAHuman(rootParent);
+	self.foregroundOccupied = rootParent.EquippedItem ~= nil and rootParent.EquippedItem.UniqueID ~= self.UniqueID;
 
 	local stack = self.stack;
 	local mergedCount = 0;
@@ -60,6 +62,7 @@ function OnMessage(self, message, context)
 
 	self:SetNumberValue("StackRepresented", self.stack);
 	self.Mass = self.massPerStack * self.stack;
+	self:SetGoldValue(self.goldPerStack * self.stack);
 end
 
 function OnDetach(self, oldParent)
@@ -72,7 +75,8 @@ function OnDetach(self, oldParent)
 	rootParent = ToAHuman(rootParent);
 
 	-- The engine gives no detach reason; drops and throws detach mid-update, while the drop input or throw state is still set.
-	if not (rootParent:GetController():IsState(Controller.WEAPON_DROP) or rootParent.UpperBodyState == AHuman.THROWING_RELEASE) then
+	-- A drop with both arms full detaches the background item only to hand it to the emptied foreground arm.
+	if not (rootParent:GetController():IsState(Controller.WEAPON_DROP) or rootParent.UpperBodyState == AHuman.THROWING_RELEASE) or self.foregroundOccupied then
 		return;
 	end
 
