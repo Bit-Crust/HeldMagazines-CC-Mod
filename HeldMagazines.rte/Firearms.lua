@@ -1,4 +1,22 @@
+-- Runs as this module loads, then again from a hook in UserScenes.rte, which loads after every mod. Each run skips what an earlier one did.
 do
+	-- The engine creates UserScenes.rte and its Index.ini only after all mods load; a folder made here first would stop it writing the Index.ini.
+	if LuaMan:FileExists("UserScenes.rte/Index.ini") then
+		for _, fileName in ipairs({ "_HeldMagazinesHook.ini", "_HeldMagazinesHook.lua" }) do
+			if not LuaMan:FileExists("UserScenes.rte/" .. fileName) then
+				local template = LuaMan:FileOpen("HeldMagazines.rte/Hook/" .. fileName, "r");
+				local hook = LuaMan:FileOpen("UserScenes.rte/" .. fileName, "w");
+
+				while not LuaMan:FileEOF(template) do
+					LuaMan:FileWriteLine(hook, LuaMan:FileReadLine(template));
+				end
+
+				LuaMan:FileClose(template);
+				LuaMan:FileClose(hook);
+			end
+		end
+	end
+
 	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/RequireHeldMagazine.lua");
 	-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
 	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMagazines.rte")).UniqueID));
@@ -30,7 +48,7 @@ do
 				local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(entity).UniqueID));
 				local magazine = firearm.Magazine;
 
-				if firearm.Buyable and firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0 then
+				if not firearm:HasScript(requireHeldMagazinePath) and firearm.Buyable and firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0 then
 					local magazineName = firearm:GetNextMagazineName();
 					local key = firearm.ModuleID .. "/" .. magazineName;
 					local stack = stacksByKey[key];
@@ -139,7 +157,7 @@ do
 				local grenadeCount = bandolier:NumberValueExists("GrenadeCount") and bandolier:GetNumberValue("GrenadeCount") or 3;
 
 				-- A GrenadeCount of -1 is an infinite bandolier, which a stack can't represent.
-				if bandolier:HasScript(grenadeBandolierPath) and grenadeCount > 0 then
+				if not bandolier:HasScript(heldStackPath) and bandolier:HasScript(grenadeBandolierPath) and grenadeCount > 0 then
 					local grenadeName = bandolier:StringValueExists("GrenadeName") and bandolier:GetStringValue("GrenadeName") or "Frag Grenade";
 					local grenadeTech = bandolier:StringValueExists("GrenadeTech") and bandolier:GetStringValue("GrenadeTech") or "Base.rte";
 					local grenadeClass = bandolier:NumberValueExists("GrenadeIsThrownDevice") and "ThrownDevice" or "TDExplosive";
