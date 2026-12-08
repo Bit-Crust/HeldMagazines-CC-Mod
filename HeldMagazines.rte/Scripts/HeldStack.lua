@@ -8,6 +8,7 @@ function Create(self)
 	self.isThrownDevice = self:IsThrownDevice();
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
 	self.stackIconAngle = self.isThrownDevice and math.pi or 0;
+	self.maxThrowVel = self.isThrownDevice and self.MaxThrowVel or nil;
 
 	-- Pickup finds only what gets hit by MOs, and the stack's own sprite is empty, so its attachments must be hittable while loose.
 	for attachable in self.Attachables do
@@ -23,6 +24,9 @@ function OnAttach(self, newParent)
 end
 
 function Update(self)
+	-- A mass changed during detachment is subtracted from the old parent as changed, so OnDetach leaves the mass to be set here.
+	self.Mass = self.massPerStack * self.stack;
+
 	local rootParent = self:GetRootParent();
 
 	if not IsAHuman(rootParent) then
@@ -32,20 +36,26 @@ function Update(self)
 	rootParent = ToAHuman(rootParent);
 	self.foregroundOccupied = rootParent.EquippedItem ~= nil and rootParent.EquippedItem.UniqueID ~= self.UniqueID;
 
-	if self.isThrownDevice then
-		-- Throw velocity is divided by the held mass at release, so the stack is thrown as one unit's weight.
-		self.Mass = self.massPerStack * (rootParent.UpperBodyState == AHuman.THROWING_PREP and 1 or self.stack);
+	if self.maxThrowVel == 0 and IsArm(self:GetParent()) then
+		-- Without a MaxThrowVel the engine divides the arm's throw strength by the held mass, so the stack is thrown at one unit's speed.
+		self.MaxThrowVel = (ToArm(self:GetParent()).ThrowStrength + math.abs(rootParent.AngularVel * 0.5)) / math.sqrt(math.abs(self.massPerStack) + 1);
 	end
 
 	local stack = self.stack;
 	local merged = {};
+	-- Mass is not saved, so a loaded stack weighs as its preset until its script starts, which in an inventory only a message does.
+	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
 		if (item:StringValueExists("StackOf") and item:GetStringValue("StackOf") or item:GetModuleAndPresetName()) == self.stackKey then
 			stack = stack + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
 			table.insert(merged, { item.ModuleName, item.PresetName });
+		elseif refreshing and item:NumberValueExists("StackRepresented") then
+			item:SendMessage("change_stack", 0);
 		end
 	end
+
+	self.refreshedInventoryOf = rootParent.UniqueID;
 
 	if #merged > 0 then
 		for _, names in ipairs(merged) do
@@ -89,6 +99,10 @@ function OnDetach(self, oldParent)
 		attachable.GetsHitByMOs = true;
 	end
 
+	if self.maxThrowVel then
+		self.MaxThrowVel = self.maxThrowVel;
+	end
+
 	local rootParent = oldParent:GetRootParent();
 
 	if not IsAHuman(rootParent) or self.stack <= self.dropQuantity then
@@ -121,5 +135,8 @@ function OnDetach(self, oldParent)
 		rootParent:AddInventoryItem(item);
 	end
 
-	self:SendMessage("set_stack", self.dropQuantity);
+	-- Not set_stack, which would change the mass before the old parent subtracts it.
+	self.stack = self.dropQuantity;
+	self:SetNumberValue("StackRepresented", self.stack);
+	self:SetGoldValue(self.goldPerStack * self.stack);
 end

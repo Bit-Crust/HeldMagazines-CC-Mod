@@ -11,16 +11,33 @@ function Update(self)
 	end
 
 	rootParent = ToAHuman(rootParent);
+
+	if self:GetNumberValue("FreeMagazines") > 0 then
+		local freeStack = CreateHeldDevice(self:GetStringValue("HeldStack"), self.ModuleName);
+		freeStack:SendMessage("set_stack", self:GetNumberValue("FreeMagazines") * freeStack:GetNumberValue("DropQuantity"));
+		rootParent:AddInventoryItem(freeStack);
+		-- Zeroed, not removed: a save is a CopyOf the preset plus the values still present, so a removed value comes back from the preset on load.
+		self:SetNumberValue("FreeMagazines", 0);
+	end
+
 	local magazineName = self:GetNextMagazineName();
 	local ammo;
 	local carried = 0;
+	-- Mass is not saved, so a loaded stack weighs as its preset until its script starts, which in an inventory only a message does.
+	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
 		if item.PresetName == magazineName or item:GetStringValue("RepresentingMagazine") == magazineName then
 			ammo = ammo or item;
 			carried = carried + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
 		end
+
+		if refreshing and item:NumberValueExists("StackRepresented") then
+			item:SendMessage("change_stack", 0);
+		end
 	end
+
+	self.refreshedInventoryOf = rootParent.UniqueID;
 
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
 	self.Reloadable = ammo ~= nil;

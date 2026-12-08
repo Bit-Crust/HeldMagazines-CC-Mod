@@ -23,9 +23,11 @@ do
 	local magazinesPerStack = magazineStereotype:GetNumberValue("MagazinesPerStack");
 	local magazineLoadsPerRoundStack = magazineStereotype:GetNumberValue("MagazineLoadsPerRoundStack");
 	local goldValuePerFirearmValue = magazineStereotype:GetNumberValue("GoldValuePerFirearmValue");
+	local freeMagazines = magazineStereotype:GetNumberValue("FreeMagazines");
 	magazineStereotype:RemoveNumberValue("MagazinesPerStack");
 	magazineStereotype:RemoveNumberValue("MagazineLoadsPerRoundStack");
 	magazineStereotype:RemoveNumberValue("GoldValuePerFirearmValue");
+	magazineStereotype:RemoveNumberValue("FreeMagazines");
 
 	local handMadeStacks = {};
 
@@ -36,7 +38,7 @@ do
 		end
 	end
 
-	local firearmsToHook = {};
+	local stacksToHook = {};
 	local stacks = {};
 	local stacksByKey = {};
 
@@ -67,9 +69,8 @@ do
 	for _, stack in ipairs(stacks) do
 		if stack.handMadeStack then
 			if PresetMan:AddPreset(stack.handMadeStack, stack.moduleID, false, "Same") then
-				for _, stackFirearm in ipairs(stack.firearms) do
-					table.insert(firearmsToHook, stackFirearm);
-				end
+				stack.presetName = stack.handMadeStack.PresetName;
+				table.insert(stacksToHook, stack);
 			end
 		else
 			local firearm = stack.firearms[1];
@@ -107,7 +108,8 @@ do
 			local massPerStack = perRound and magazine.Mass / magazine.Capacity or magazine.Mass;
 			local stereotypeName = stereotype.PresetName;
 
-			stereotype.PresetName = table.concat(stack.firearmNames, " / ") .. (perRound and " Rounds" or " Magazines");
+			-- No slash: a preset lookup by name takes everything before the first slash as a module name.
+			stereotype.PresetName = table.concat(stack.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
 			stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
 			stereotype.Mass = massPerStack * stackSize;
 			stereotype:SetGoldValue(goldValuePerFirearmValue * firearm:GetGoldValue(0, 1, 1));
@@ -119,9 +121,8 @@ do
 			stereotype:AddAttachable(attachment);
 
 			if PresetMan:AddPreset(stereotype, stack.moduleID, false, "Same") then
-				for _, stackFirearm in ipairs(stack.firearms) do
-					table.insert(firearmsToHook, stackFirearm);
-				end
+				stack.presetName = stereotype.PresetName;
+				table.insert(stacksToHook, stack);
 			end
 
 			-- A removed attachment that deletes itself is handed to MovableMan, which must not happen to one on a preset.
@@ -135,9 +136,14 @@ do
 	magazineStereotype:SetNumberValue("MagazinesPerStack", magazinesPerStack);
 	magazineStereotype:SetNumberValue("MagazineLoadsPerRoundStack", magazineLoadsPerRoundStack);
 	magazineStereotype:SetNumberValue("GoldValuePerFirearmValue", goldValuePerFirearmValue);
+	magazineStereotype:SetNumberValue("FreeMagazines", freeMagazines);
 
-	for _, firearm in ipairs(firearmsToHook) do
-		firearm:AddScript(requireHeldMagazinePath);
+	for _, stack in ipairs(stacksToHook) do
+		for _, firearm in ipairs(stack.firearms) do
+			firearm:SetStringValue("HeldStack", stack.presetName);
+			firearm:SetNumberValue("FreeMagazines", freeMagazines);
+			firearm:AddScript(requireHeldMagazinePath);
+		end
 	end
 
 	local heldStackPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldStack.lua");
