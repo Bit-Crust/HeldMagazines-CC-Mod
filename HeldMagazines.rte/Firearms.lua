@@ -1,19 +1,27 @@
--- Runs as this module loads, then again from a hook in UserScenes.rte, which loads after every mod. Each run skips what an earlier one did.
+-- Runs as this module loads, so that it works alone under -module, then again from a hook in UserScenes.rte, which loads after every mod.
+-- A run changes nothing an earlier one did; each covers the mods loaded by then.
 do
-	-- The engine creates UserScenes.rte and its Index.ini only after all mods load; a folder made here first would stop it writing the Index.ini.
-	if LuaMan:FileExists("UserScenes.rte/Index.ini") then
-		for _, fileName in ipairs({ "_HeldMagazinesHook.ini", "_HeldMagazinesHook.lua" }) do
-			if not LuaMan:FileExists("UserScenes.rte/" .. fileName) then
-				local template = LuaMan:FileOpen("HeldMagazines.rte/Hook/" .. fileName, "r");
-				local hook = LuaMan:FileOpen("UserScenes.rte/" .. fileName, "w");
+	-- The engine writes UserScenes.rte with its Index.ini at the end of the first launch, which also makes Mods/; without it, this mod was installed into an instance that never finished that launch.
+	if not LuaMan:FileExists("UserScenes.rte/Index.ini") then
+		-- Nothing lets a script show a dialog, except that the engine shows the name it was asked to load a saved game by when there is no such game.
+		-- No part of a path between slashes may be longer than 255 bytes, so each line starts a new part. Should the engine fail to make a path of it anyway, it is only printed to the console.
+		local text = "\n\nHeld Magazines won't work in this launch\n/ Cortex Command hadn't finished its first launch when Held Magazines was installed.\n/ Restart the game.\n\n";
+		ConsoleMan:PrintString("ERROR: " .. text);
+		pcall(function() ActivityMan:LoadGame(text); end);
+		return;
+	end
 
-				while not LuaMan:FileEOF(template) do
-					LuaMan:FileWriteLine(hook, LuaMan:FileReadLine(template));
-				end
+	for _, fileName in ipairs({ "_HeldMagazinesHook.ini", "_HeldMagazinesHook.lua" }) do
+		if not LuaMan:FileExists("UserScenes.rte/" .. fileName) then
+			local template = LuaMan:FileOpen("HeldMagazines.rte/Hook/" .. fileName, "r");
+			local hook = LuaMan:FileOpen("UserScenes.rte/" .. fileName, "w");
 
-				LuaMan:FileClose(template);
-				LuaMan:FileClose(hook);
+			while not LuaMan:FileEOF(template) do
+				LuaMan:FileWriteLine(hook, LuaMan:FileReadLine(template));
 			end
+
+			LuaMan:FileClose(template);
+			LuaMan:FileClose(hook);
 		end
 	end
 
@@ -68,10 +76,15 @@ do
 
 	for _, stack in ipairs(stacks) do
 		if stack.handMadeStack then
+			-- Only Tools are listed in the buy menu, so the original here stays out of it.
+			stack.handMadeStack:AddToGroup("Tools");
+
 			if PresetMan:AddPreset(stack.handMadeStack, stack.moduleID, false, "Same") then
 				stack.presetName = stack.handMadeStack.PresetName;
 				table.insert(stacksToHook, stack);
 			end
+
+			stack.handMadeStack:RemoveFromGroup("Tools");
 		else
 			local firearm = stack.firearms[1];
 			local magazine = stack.magazine;
@@ -107,6 +120,9 @@ do
 			local stackSize = perRound and magazine.Capacity * magazineLoadsPerRoundStack or magazinesPerStack;
 			local massPerStack = perRound and magazine.Mass / magazine.Capacity or magazine.Mass;
 			local stereotypeName = stereotype.PresetName;
+			local stereotypeDescription = stereotype.Description;
+			local stereotypeMass = stereotype.Mass;
+			local stereotypeGoldValue = stereotype:GetGoldValue(0, 1, 1);
 
 			-- No slash: a preset lookup by name takes everything before the first slash as a module name.
 			stereotype.PresetName = table.concat(stack.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
@@ -129,6 +145,14 @@ do
 			attachment.DeleteWhenRemovedFromParent = false;
 			stereotype:RemoveAttachable(attachment.UniqueID, false, false);
 			stereotype:RemoveFromGroup("Tools");
+			-- Left on a stereotype, a RepresentingMagazine would make it a hand-made stack on the next run.
+			stereotype:RemoveNumberValue("StackRepresented");
+			stereotype:RemoveNumberValue("DropQuantity");
+			stereotype:RemoveNumberValue("MassPerStack");
+			stereotype:RemoveStringValue("RepresentingMagazine");
+			stereotype:SetGoldValue(stereotypeGoldValue);
+			stereotype.Mass = stereotypeMass;
+			stereotype.Description = stereotypeDescription;
 			stereotype.PresetName = stereotypeName;
 		end
 	end
