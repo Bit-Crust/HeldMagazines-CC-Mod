@@ -1,12 +1,12 @@
 # Held Magazines — Chambering Plan
 
-Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. None of this is implemented; what exists is in `STATUS.md`.
+Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. Step 1 is written but untested in-game; what exists otherwise is in `STATUS.md`.
 
 ## Model
 
 - A **round** has a chambering. A **feed device** (magazine) has a feed pattern, a chambering and a capacity, and is detachable or integral. A **weapon** has a chambering and accepts zero or more feed patterns; with none, it is loaded only round by round.
 - A round fits a feed device of its chambering. A feed device fits a weapon that accepts its pattern. A round fits a weapon directly only if the weapon single-loads.
-- In the engine, chambering is a group on `Round` presets (`Chambering: 7.62x39`), repeated on weapons and magazines. Feed pattern is a group on magazine and weapon presets (`Feed: AK`). Detachable vs. integral is `Discardable` plus a group.
+- In the engine, chambering is a group on `Round` presets (`Chambering: 7.62x39mm`); a magazine's or weapon's chambering is its round's. Feed pattern is a `FeedPattern` string value on magazine presets. A weapon accepts each pattern it has a `FeedPattern: <pattern>` number value for, so it can accept any number of them; by default that is its own magazine's pattern. Another mod can add a magazine for an existing gun by giving it that gun's pattern, or a new pattern by marking the gun. Single-loading is a `SingleLoads` number value on weapon presets. Groups are only for rounds, which aren't MovableObjects; everything else uses custom values, which saves write in full.
 - The cases:
   - **Detachable:** box, drum, belt and en-bloc clip, one pattern per family.
   - **Integral:** a tube or cylinder, single-loaded from held rounds. A speed loader is a held stack whose pattern is the cylinder. A moon clip is a detachable magazine with its own pattern.
@@ -19,12 +19,12 @@ Goal: decide what fits what the way real ammunition does, by two interfaces, and
 
 ### 1. Assignment data and tagging
 
-- Hand-written data in the mod assigns chambering to every base round and magazine, pattern to every detachable magazine and accepting gun, and a single-load group to every gun loaded round by round. Single-load is not `ShotgunReload.lua`: the M79 and RPC single-load without it.
-- A new pass in `Firearms.lua` applies it before stamping, which reads it. INI can't add groups to another module's presets without redefining them.
-- `Round` isn't a MovableObject, so it's reached through `PresetMan:GetAllEntities()` or its group-filtered forms, which return non-const entities. Slow, but once per load. Every later read is `IsInGroup` on the const rounds from `NextRound` and `GetPreset`.
-- Groups added from Lua don't survive save and load; they're reapplied at every load, and magazines reference rounds by preset name.
+- `Chambering.lua` is hand-written data keyed by module and preset name: chambering for every base round (tracers included), pattern for every detachable magazine, patterns a gun accepts beyond its own magazine's, and single-load for every gun loaded round by round. Single-load is not `ShotgunReload.lua`: the M79 and RPC single-load without it.
+- A pass at the start of `Firearms.lua` applies it before stamping, on both runs; adding a group or value twice is harmless. INI can't mark another module's presets without redefining them.
+- `Round` isn't a MovableObject, so it's reached through `PresetMan:GetAllEntitiesOfGroup("All", "Round")`, which returns non-const entities. Every later read is `IsInGroup` on the const rounds from `NextRound` and `GetPreset`. Magazines and guns are reached as everywhere else, through `FindObjectByUniqueID`.
+- Saves don't write groups, but a loaded instance is cloned from its preset, which the pass has already marked, so nothing is lost.
 - Base presets and their scripts may still be hand-tuned where data alone can't do it, such as making a gun single-load.
-- Start with one representative of each case: Old Stock 7.62x39 (shared round, detachable), the Ronin shotguns (tube), the .357 (cylinder and moon clip), the M79 and RPC (single-shot). Fill in the rest after.
+- The first data covers one representative of each case: Old Stock and Ronin 7.62x39 (one chambering across modules, detachable), Old Stock SMG and Pistol (one round, two patterns), the Old Stock and Ronin shotguns (tube, one chambering across modules), the Kar98k, the .357 (moon clip), the M79 and RPC (single-shot). The rest is filled in after.
 - Different loads of one chambering (AP vs. ball, slug vs. buckshot) get separate chamberings; the base game has almost none.
 
 ### 2. Held rounds

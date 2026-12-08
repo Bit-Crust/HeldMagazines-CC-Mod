@@ -1,0 +1,33 @@
+return {
+	chamberings = {
+		["Base.rte/Round 7.62x39"] = "7.62x39mm",
+		["Base.rte/Round 7.62x39 Tracer"] = "7.62x39mm",
+		["Ronin.rte/Round Ronin AK-47"] = "7.62x39mm",
+		["Ronin.rte/Tracer Ronin AK-47"] = "7.62x39mm",
+		["Base.rte/Round SMG"] = "9x19mm",
+		["Base.rte/Round SMG Tracer"] = "9x19mm",
+		["Base.rte/Round Shotgun"] = "12 gauge",
+		["Ronin.rte/Round Ronin SPAS 12"] = "12 gauge",
+		["Ronin.rte/Round Ronin Model 590"] = "12 gauge",
+		["Ronin.rte/Round Ronin Kar98"] = "7.92x57mm",
+		["Ronin.rte/Round Ronin 357 Magnum"] = ".357 Magnum",
+		["Ronin.rte/Round Ronin M79 Grenade Launcher"] = "40x46mm",
+		["Ronin.rte/Round Ronin RPC"] = "Chainsaw rocket",
+	},
+	feedPatterns = {
+		["Base.rte/Magazine Old Stock Battle Rifle"] = "Old Stock Battle Rifle",
+		["Ronin.rte/Magazine Ronin AK-47"] = "AK",
+		["Base.rte/Magazine Old Stock SMG"] = "Old Stock SMG",
+		["Base.rte/Magazine Old Stock Pistol"] = "Old Stock Pistol",
+		["Ronin.rte/Magazine Ronin 357 Magnum"] = ".357 Magnum moon clip",
+	},
+	acceptedFeedPatterns = {},
+	singleLoaders = {
+		["Base.rte/Old Stock Shotgun"] = true,
+		["Ronin.rte/SPAS 12"] = true,
+		["Ronin.rte/Model 590"] = true,
+		["Ronin.rte/Kar98k"] = true,
+		["Ronin.rte/M79"] = true,
+		["Ronin.rte/RPC M17"] = true,
+	},
+};

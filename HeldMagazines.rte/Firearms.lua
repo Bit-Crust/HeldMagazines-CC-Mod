@@ -17,6 +17,53 @@ do
 		end
 	end
 
+	local assignment = dofile("HeldMagazines.rte/Chambering.lua");
+
+	-- A Round isn't a MovableObject, so it can't hold custom values or be found by FindObjectByUniqueID; it is marked by group, reached as nonconst through GetAllEntitiesOfGroup.
+	for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
+		local chambering = assignment.chamberings[round:GetModuleAndPresetName()];
+
+		if chambering then
+			round:AddToGroup("Chambering: " .. chambering);
+		end
+	end
+
+	for moduleAndPresetName, feedPattern in pairs(assignment.feedPatterns) do
+		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
+		local magazine = ToMagazine(MovableMan:FindObjectByUniqueID(ToMagazine(PresetMan:GetPreset("Magazine", presetName, moduleName)).UniqueID));
+		magazine:SetStringValue("FeedPattern", feedPattern);
+	end
+
+	for module in PresetMan.Modules do
+		for entity in module.Presets do
+			if entity.ClassName == "HDFirearm" and ToHDFirearm(entity).Magazine then
+				local magazine = ToHDFirearm(entity).Magazine;
+				-- The gun's own magazine was copied from its preset when the gun was read, before the pattern was set.
+				local magazinePreset = PresetMan:GetPreset("Magazine", magazine.PresetName, magazine.ModuleName);
+
+				if magazinePreset and ToMagazine(magazinePreset):StringValueExists("FeedPattern") then
+					local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(entity).UniqueID));
+					firearm:SetNumberValue("FeedPattern: " .. ToMagazine(magazinePreset):GetStringValue("FeedPattern"), 1);
+				end
+			end
+		end
+	end
+
+	for moduleAndPresetName, feedPatterns in pairs(assignment.acceptedFeedPatterns) do
+		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
+		local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(PresetMan:GetPreset("HDFirearm", presetName, moduleName)).UniqueID));
+
+		for _, feedPattern in ipairs(feedPatterns) do
+			firearm:SetNumberValue("FeedPattern: " .. feedPattern, 1);
+		end
+	end
+
+	for moduleAndPresetName in pairs(assignment.singleLoaders) do
+		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
+		local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(PresetMan:GetPreset("HDFirearm", presetName, moduleName)).UniqueID));
+		firearm:SetNumberValue("SingleLoads", 1);
+	end
+
 	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/RequireHeldMagazine.lua");
 	-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
 	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMagazines.rte")).UniqueID));
