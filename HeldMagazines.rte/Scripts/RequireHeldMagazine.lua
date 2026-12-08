@@ -1,5 +1,11 @@
 function Create(self)
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
+
+	if self:NumberValueExists("SingleLoads") then
+		-- NextRound is nil for an empty magazine, so the round is read from the full preset.
+		local magazinePreset = PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
+		self.round = magazinePreset and ToMagazine(magazinePreset).NextRound;
+	end
 end
 
 function Update(self)
@@ -27,7 +33,7 @@ function Update(self)
 	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
-		if item.PresetName == magazineName or item:GetStringValue("RepresentingMagazine") == magazineName then
+		if item.PresetName == magazineName or item:GetStringValue("RepresentingMagazine") == magazineName or (self.round and item:StringValueExists("RepresentingChambering") and self.round:IsInGroup("Chambering: " .. item:GetStringValue("RepresentingChambering"))) then
 			ammo = ammo or item;
 			carried = carried + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
 		end

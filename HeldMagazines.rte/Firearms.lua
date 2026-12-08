@@ -77,17 +77,22 @@ do
 	magazineStereotype:RemoveNumberValue("FreeMagazines");
 
 	local handMadeStacks = {};
+	local handMadeHeldRounds = {};
 
 	for entity in PresetMan:GetDataModule(PresetMan:GetModuleID("HeldMagazines.rte")).Presets do
 		if entity.ClassName == "HeldDevice" and ToHeldDevice(entity):StringValueExists("RepresentingMagazine") then
 			local handMadeStack = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(entity).UniqueID));
 			handMadeStacks[handMadeStack:GetStringValue("RepresentingMagazine")] = handMadeStack;
+		elseif entity.ClassName == "HeldDevice" and ToHeldDevice(entity):StringValueExists("RepresentingChambering") then
+			local handMadeHeldRound = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(entity).UniqueID));
+			handMadeHeldRounds[handMadeHeldRound:GetStringValue("RepresentingChambering")] = handMadeHeldRound;
 		end
 	end
 
 	local stacksToHook = {};
 	local stacks = {};
 	local stacksByKey = {};
+	local firstOfChambering = {};
 
 	for module in PresetMan.Modules do
 		for entity in module.Presets do
@@ -97,11 +102,24 @@ do
 
 				if not firearm:HasScript(requireHeldMagazinePath) and firearm.Buyable and firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0 then
 					local magazineName = firearm:GetNextMagazineName();
-					local key = firearm.ModuleID .. "/" .. magazineName;
+					local chambering;
+
+					if firearm:NumberValueExists("SingleLoads") and magazine.NextRound then
+						for group in magazine.NextRound.Groups do
+							chambering = chambering or group:match("^Chambering: (.*)$");
+						end
+					end
+
+					local key = firearm.ModuleID .. "/" .. (chambering and "Chambering: " .. chambering or magazineName);
 					local stack = stacksByKey[key];
 
+					if chambering and not firstOfChambering[chambering] then
+						firstOfChambering[chambering] = { firearm = firearm, magazine = magazine };
+					end
+
 					if not stack then
-						stack = { moduleID = firearm.ModuleID, magazineName = magazineName, magazine = magazine, handMadeStack = handMadeStacks[magazineName], firearms = {}, firearmNames = {} };
+						local first = chambering and firstOfChambering[chambering] or { firearm = firearm, magazine = magazine };
+						stack = { moduleID = firearm.ModuleID, magazineName = magazineName, chambering = chambering, firstFirearm = first.firearm, magazine = first.magazine, handMadeStack = chambering and handMadeHeldRounds[chambering] or handMadeStacks[magazineName], firearms = {}, firearmNames = {} };
 						stacksByKey[key] = stack;
 						table.insert(stacks, stack);
 					end
@@ -115,14 +133,18 @@ do
 
 	for _, stack in ipairs(stacks) do
 		if stack.handMadeStack then
+			if stack.chambering then
+				stack.handMadeStack:SetStringValue("StackOf", "HeldMagazines.rte/" .. stack.handMadeStack.PresetName);
+			end
+
 			if PresetMan:AddPreset(stack.handMadeStack, stack.moduleID, false, "Same") then
 				stack.presetName = stack.handMadeStack.PresetName;
 				table.insert(stacksToHook, stack);
 			end
 		else
-			local firearm = stack.firearms[1];
+			local firearm = stack.firstFirearm;
 			local magazine = stack.magazine;
-			local perRound = firearm:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
+			local perRound = stack.chambering ~= nil or firearm:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
 			local spriteless = magazine:GetSpriteWidth() <= 3 and magazine:GetSpriteHeight() <= 3;
 			local fallbackName;
 
@@ -156,14 +178,22 @@ do
 			local stereotypeName = stereotype.PresetName;
 
 			-- No slash: a preset lookup by name takes everything before the first slash as a module name.
-			stereotype.PresetName = table.concat(stack.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
-			stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
+			if stack.chambering then
+				stereotype.PresetName = stack.chambering .. " Rounds";
+				stereotype.Description = "Ammunition for any " .. stack.chambering .. " gun loaded one round at a time.";
+				stereotype:SetStringValue("RepresentingChambering", stack.chambering);
+				stereotype:SetStringValue("StackOf", "HeldMagazines.rte/" .. stereotype.PresetName);
+			else
+				stereotype.PresetName = table.concat(stack.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
+				stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
+				stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
+			end
+
 			stereotype.Mass = massPerStack * stackSize;
 			stereotype:SetGoldValue(goldValuePerFirearmValue * firearm:GetGoldValue(0, 1, 1));
 			stereotype:SetNumberValue("StackRepresented", stackSize);
 			stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
 			stereotype:SetNumberValue("MassPerStack", massPerStack);
-			stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
 			stereotype:AddToGroup("Tools");
 			stereotype:AddAttachable(attachment);
 
@@ -176,6 +206,10 @@ do
 			attachment.DeleteWhenRemovedFromParent = false;
 			stereotype:RemoveAttachable(attachment.UniqueID, false, false);
 			stereotype:RemoveFromGroup("Tools");
+			-- Left on a stereotype, these would mark the next stack stamped from it, or make it a hand-made stack on the next run.
+			stereotype:RemoveStringValue("RepresentingMagazine");
+			stereotype:RemoveStringValue("RepresentingChambering");
+			stereotype:RemoveStringValue("StackOf");
 			stereotype.PresetName = stereotypeName;
 		end
 	end

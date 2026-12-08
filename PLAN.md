@@ -1,6 +1,6 @@
 # Held Magazines — Chambering Plan
 
-Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. Step 1 is written but untested in-game; what exists otherwise is in `STATUS.md`.
+Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. Steps 1 and 2 are written but untested in-game; what exists otherwise is in `STATUS.md`.
 
 ## Model
 
