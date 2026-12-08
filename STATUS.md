@@ -1,6 +1,6 @@
 # Held Magazines — Status & Open Problems
 
-Targets v6.2.2. Nothing has been run in-game yet; everything below is from reading scripts against the engine source.
+Targets v6.2.2. Tested in-game with every base game item and about twice as many modded items. Every base weapon works. Modded weapons are categorized correctly and mostly work; weapons with unusual mechanisms don't fit the system's reading of them, which is accepted.
 
 ## History
 
