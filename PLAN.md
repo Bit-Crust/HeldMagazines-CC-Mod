@@ -1,6 +1,6 @@
 # Held Magazines — Chambering Plan
 
-Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. Steps 1, 2 and 4 are done and tested in-game, step 1 as far as step 2 reads it; step 3 is next; what exists otherwise is in `STATUS.md`.
+Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. Steps 1, 2 and 4 are done and tested in-game, step 1 as far as step 2 reads it; step 3 is written but untested; what exists otherwise is in `STATUS.md`.
 
 ## Model
 
@@ -41,7 +41,7 @@ Done.
 - Most of what this step was for already holds. Guns naming one magazine share its stack, matched by `RepresentingMagazine`, and stacks of one magazine stamped in different modules merge by `StackOf`.
 - What remains is the hand-assigned exception of the sharing rule: a detachable stack also fits every gun accepting its magazine's pattern. Stamping still makes one stack per (gun module, magazine).
 - The engine loads whatever `GetNextMagazineName()` names, so the gun is given `SetNextMagazineName` to the stack's magazine before the reload, and fires that magazine's round.
-- The data for it is the Coalition Pistol and Auto Pistol, if they're to share.
+- The first data is the Coalition Pistol and Auto Pistol, a gun the base game dropped for being a near clone of the other; mods are where such pairs will mostly come from.
 
 ### 4. One stack, many guns
 

@@ -20,6 +20,8 @@ return {
 		["Base.rte/Magazine Old Stock SMG"] = "Old Stock SMG",
 		["Base.rte/Magazine Old Stock Pistol"] = "Old Stock Pistol",
 		["Ronin.rte/Magazine Ronin 357 Magnum"] = ".357 Magnum moon clip",
+		["Coalition.rte/Magazine Coalition Pistol"] = "Coalition Pistol",
+		["Coalition.rte/Magazine Coalition Auto Pistol"] = "Coalition Pistol",
 	},
 	acceptedFeedPatterns = {},
 	singleLoaders = {

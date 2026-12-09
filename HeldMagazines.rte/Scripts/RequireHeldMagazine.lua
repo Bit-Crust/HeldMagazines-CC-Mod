@@ -1,5 +1,6 @@
 function Create(self)
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
+	self.magazinesOfStacks = {};
 
 	if self:NumberValueExists("SingleLoads") then
 		-- NextRound is nil for an empty magazine, so the round is read from the full preset.
@@ -28,13 +29,38 @@ function Update(self)
 
 	local magazineName = self:GetNextMagazineName();
 	local ammo;
+	local ammoMagazine;
+	local ammoIsNext = false;
 	local carried = 0;
 	-- Mass is not saved, so a loaded stack weighs as its preset until its script starts, which in an inventory only a message does.
 	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
-		if item.PresetName == magazineName or item:GetStringValue("RepresentingMagazine") == magazineName or (self.round and item:StringValueExists("RepresentingChambering") and self.round:IsInGroup("Chambering: " .. item:GetStringValue("RepresentingChambering"))) then
-			ammo = ammo or item;
+		local isNext = item.PresetName == magazineName or item:GetStringValue("RepresentingMagazine") == magazineName;
+		local itemMagazine;
+
+		if not isNext and item:StringValueExists("RepresentingMagazine") then
+			local stackName = item:GetModuleAndPresetName();
+
+			if self.magazinesOfStacks[stackName] == nil then
+				local magazinePreset = PresetMan:GetPreset("Magazine", item:GetStringValue("RepresentingMagazine"), item.ModuleName);
+				self.magazinesOfStacks[stackName] = magazinePreset and ToMagazine(magazinePreset) or false;
+			end
+
+			itemMagazine = self.magazinesOfStacks[stackName];
+
+			if itemMagazine and not (itemMagazine:StringValueExists("FeedPattern") and self:NumberValueExists("FeedPattern: " .. itemMagazine:GetStringValue("FeedPattern"))) then
+				itemMagazine = nil;
+			end
+		end
+
+		if isNext or itemMagazine or (self.round and item:StringValueExists("RepresentingChambering") and self.round:IsInGroup("Chambering: " .. item:GetStringValue("RepresentingChambering"))) then
+			if not ammo or (isNext and not ammoIsNext) then
+				ammo = item;
+				ammoMagazine = itemMagazine;
+				ammoIsNext = isNext;
+			end
+
 			carried = carried + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
 		end
 
@@ -44,6 +70,11 @@ function Update(self)
 	end
 
 	self.refreshedInventoryOf = rootParent.UniqueID;
+
+	-- A reload loads a clone of the next magazine, so a carried magazine of another accepted pattern is made the next one, and fires its own round.
+	if ammoMagazine then
+		self:SetNextMagazineName(ammoMagazine:GetModuleAndPresetName());
+	end
 
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
 	self.Reloadable = ammo ~= nil;
