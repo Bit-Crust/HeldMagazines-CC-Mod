@@ -7,6 +7,7 @@ function Create(self)
 	self.nextMagazineName = self:GetNextMagazineName();
 	-- Read from the preset: a save writes custom values in full, so the gun's own would keep what another mod list gave it.
 	local preset = PresetMan:GetPreset("HDFirearm", self.PresetName, self.ModuleName);
+	self.heldStack = preset and ToHDFirearm(preset):GetStringValue("HeldStack") or self:GetStringValue("HeldStack");
 	self.acceptedFeedPatterns = {};
 
 	for feedPattern in (preset and ToHDFirearm(preset):StringValueExists("FeedPattern") and ToHDFirearm(preset):GetStringValue("FeedPattern") or ""):gmatch("[^,]+") do
@@ -15,7 +16,18 @@ function Create(self)
 
 	if self:IsInGroup("SingleLoads") then
 		-- NextRound is nil for an empty magazine, so the round is read from the full preset.
-		self.round = self.nextMagazine and self.nextMagazine.NextRound;
+		local round = self.nextMagazine and self.nextMagazine.NextRound;
+		local chambering;
+
+		if round then
+			for group in round.Groups do
+				chambering = chambering or group:match("^Chambering: (.*)$");
+				self.load = self.load or group:match("^Load: (.*)$");
+			end
+		end
+
+		-- A chambered round without a Load group is its chambering's standard load, named as the chambering.
+		self.load = chambering and (self.load or chambering);
 	end
 end
 
@@ -30,7 +42,7 @@ function Update(self)
 	rootParent = ToAHuman(rootParent);
 
 	if self:GetNumberValue("FreeMagazines") > 0 then
-		local freeStack = CreateHeldDevice(self:GetStringValue("HeldStack"), self.ModuleName);
+		local freeStack = CreateHeldDevice(self.heldStack, self.ModuleName);
 		freeStack:SendMessage("set_stack", self:GetNumberValue("FreeMagazines") * freeStack:GetNumberValue("DropQuantity"));
 		rootParent:AddInventoryItem(freeStack);
 		-- Zeroed, not removed: a save is a CopyOf the preset plus the values still present, so a removed value comes back from the preset on load.
@@ -72,7 +84,7 @@ function Update(self)
 			itemMagazine = nil;
 		end
 
-		if isNext or itemMagazine or (self.round and item:StringValueExists("RepresentingChambering") and self.round:IsInGroup("Chambering: " .. item:GetStringValue("RepresentingChambering"))) then
+		if isNext or itemMagazine or (self.load and (item:StringValueExists("RepresentingLoad") and item:GetStringValue("RepresentingLoad") or item:StringValueExists("RepresentingChambering") and item:GetStringValue("RepresentingChambering")) == self.load) then
 			if not ammo or (isNext and not ammoIsNext) then
 				ammo = item;
 				ammoMagazine = itemMagazine;

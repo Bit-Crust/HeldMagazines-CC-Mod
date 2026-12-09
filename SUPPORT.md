@@ -5,7 +5,8 @@ Any module can supply its own held stacks, art and values included, at no cost w
 ## Precedence
 
 - A value a preset already has is kept. Its owner's INI comes first, then data from the earliest module in load order.
-- A gun's stack is the one its `HeldStack` names; else a stack supplied in the gun's own module; else the first supplied in load order; else a stamped one.
+- A stack is kept once, in its home module: a magazine's stack in the magazine's module, a held round in its load's, the earliest module in load order with a round of that load. A stack supplied elsewhere is copied there.
+- A gun's stack is the one its `HeldStack` names; else a stack supplied in the stack's home module; else the first supplied in load order; else a stamped one.
 - Each run converges, so a supplied stack arriving after a stamped one replaces it, and a run with nothing new changes nothing. Everything later in load order ranks lower than whatever an earlier run already saw, so nothing but a stamped stack ever has to give way.
 
 ## Hiding while we're absent
@@ -27,20 +28,20 @@ A supplied stack must be invisible everywhere a buyable preset is listed. `Buyab
 ## Contract
 
 On a supplied stack, a `HeldDevice` in any module:
-- `RepresentingMagazine` (StringValue): the magazine's module and preset name, `Module.rte/Magazine Preset`. A held round has `RepresentingChambering` instead: the chambering, unqualified.
+- `RepresentingMagazine` (StringValue): the magazine's module and preset name, `Module.rte/Magazine Preset`. A held round has `RepresentingLoad` instead: the load, unqualified. `RepresentingChambering`, the chambering, is still read as its standard load.
 - `MissionCritical = 1`, `RandomWeight = 0`, and no buy menu group.
 - Optional: `StackRepresented`, `DropQuantity`, `MassPerStack`, `StackOf`. Without them: 1, 1, `Mass / StackRepresented`, and, for a copy in another module, its original's module and preset name, so copies merge.
 - No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `BaseMunitions.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden.
 - Not in the group `Stamped`, and no `SuppliedBy`: these mark the stacks we make.
 
 On a gun, all optional:
-- `HeldStack` (StringValue): the stack's preset name in the gun's module, kept as given.
+- `HeldStack` (StringValue): the stack's module and preset name, kept as given; unqualified, it names a stack in the gun's module.
 - `FreeMagazines` (NumberValue): the grant, instead of our default of 4; 0 for none.
 - `NoHeldMagazine` (group): never hook this gun.
 - `SingleLoads` (group): loads round by round.
 - `FeedPattern` (StringValue): the patterns of the magazines it accepts besides its own magazine's, comma-separated, as `Coalition Pistol, Coalition Heavy Pistol`.
 
-On a magazine: `FeedPattern` (StringValue). On a round: the group `Chambering: X`.
+On a magazine: `FeedPattern` (StringValue). On a round: the group `Chambering: X`, and `Load: Y` for a load other than its chambering's standard one.
 
 All of these are custom values and groups, which do nothing without us. A yes-or-no fact is a group, a value is a StringValue, several values are one comma-separated StringValue, and a round, which can't hold custom values, has groups of the form `Name: value`. A group written in INI is listed in its module's groups in the editor's object picker; one we add from Lua isn't, since registering a group has no Lua binding.
 

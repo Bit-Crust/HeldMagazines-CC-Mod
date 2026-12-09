@@ -11,7 +11,7 @@ for _, factionId in ipairs(CF.Factions) do
 		if class == "HeldDevice" or class == "HDFirearm" then
 			local item = PresetMan:GetPreset(class, CF.ItmPresets[factionId][i], CF.ItmModules[factionId][i]);
 
-			if item and class == "HeldDevice" and (ToHeldDevice(item):StringValueExists("RepresentingMagazine") or ToHeldDevice(item):StringValueExists("RepresentingChambering")) then
+			if item and class == "HeldDevice" and (ToHeldDevice(item):StringValueExists("RepresentingMagazine") or ToHeldDevice(item):StringValueExists("RepresentingLoad") or ToHeldDevice(item):StringValueExists("RepresentingChambering")) then
 				listedStacks[item:GetModuleAndPresetName()] = i;
 			elseif item and class == "HDFirearm" and ToHDFirearm(item):StringValueExists("HeldStack") then
 				local preset = PresetMan:GetPreset("HeldDevice", ToHDFirearm(item):GetStringValue("HeldStack"), PresetMan:GetDataModule(item.ModuleID).FileName);
