@@ -1,34 +1,16 @@
 function Create(self)
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
-	self.magazinesOfStacks = {};
 	-- The engine finds the next magazine by the name and module of the loaded one, which may be another mod's; GetNextMagazineName gives only the name.
 	local magazinePreset = self.Magazine and PresetMan:GetPreset("Magazine", self.Magazine.PresetName, self.Magazine.ModuleName) or PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
 	self.nextMagazine = magazinePreset and ToMagazine(magazinePreset);
 	self.nextMagazineName = self:GetNextMagazineName();
 	-- Read from the preset: a save writes custom values in full, so the gun's own would keep what another mod list gave it.
 	local preset = PresetMan:GetPreset("HDFirearm", self.PresetName, self.ModuleName);
-	self.heldStack = preset and ToHDFirearm(preset):GetStringValue("HeldStack") or self:GetStringValue("HeldStack");
-	self.acceptedFeedPatterns = {};
-
-	for feedPattern in (preset and ToHDFirearm(preset):StringValueExists("FeedPattern") and ToHDFirearm(preset):GetStringValue("FeedPattern") or ""):gmatch("[^,]+") do
-		self.acceptedFeedPatterns[feedPattern:match("^%s*(.-)%s*$")] = true;
-	end
-
-	if self:IsInGroup("SingleLoads") then
-		-- NextRound is nil for an empty magazine, so the round is read from the full preset.
-		local round = self.nextMagazine and self.nextMagazine.NextRound;
-		local chambering;
-
-		if round then
-			for group in round.Groups do
-				chambering = chambering or group:match("^Chambering: (.*)$");
-				self.load = self.load or group:match("^Load: (.*)$");
-			end
-		end
-
-		-- A chambered round without a Load group is its chambering's standard load, named as the chambering.
-		self.load = chambering and (self.load or chambering);
-	end
+	self.firearmPreset = preset and ToHDFirearm(preset) or self;
+	self.heldStack = self.firearmPreset:GetStringValue("HeldStack");
+	-- Keyed by Magazine: <key> or Load: <load>; the qualified magazine the gun loads for it, or false.
+	self.magazinesOfStacks = {};
+	self.tubeRounds = 0;
 end
 
 function Update(self)
@@ -56,39 +38,54 @@ function Update(self)
 		self.nextMagazineName = self:GetNextMagazineName();
 	end
 
+	if self.Magazine then
+		if self.Magazine.UniqueID ~= self.tubeMagazineID then
+			local loaded = PresetMan:GetPreset("Magazine", self.Magazine.PresetName, self.Magazine.ModuleName);
+			self.tubeMagazineID = self.Magazine.UniqueID;
+			self.tubeLoad = loaded and ToMagazine(loaded):StringValueExists("Load") and ToMagazine(loaded):GetStringValue("Load") or nil;
+		end
+
+		self.tubeRounds = self.Magazine.RoundCount;
+	elseif self.FiredFrame then
+		-- A reload removes the magazine before scripts see it, so the rounds fired since it was last seen are counted off here.
+		self.tubeRounds = self.tubeRounds - self.RoundsFired;
+	end
+
+	-- ShotgunReload.lua loads every round as a fresh clone of the next magazine, so a single loader holding rounds keeps their load until it is empty.
+	local heldLoad = self:IsInGroup("SingleLoads") and self.tubeRounds > 0 and self.tubeLoad;
 	local ammo;
-	local ammoMagazine;
-	local ammoIsNext = false;
+	local ammoMagazineName;
+	local ammoFitsNext;
 	local carried = 0;
 	-- Mass is not saved, so a loaded stack weighs as its preset until its script starts, which in an inventory only a message does.
 	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
-		local itemMagazine;
+		local mapKey;
+		local fitsNext = false;
 
 		if item:StringValueExists("RepresentingMagazine") then
-			local stackName = item:GetModuleAndPresetName();
-
-			if self.magazinesOfStacks[stackName] == nil then
-				-- A stack saved before stacks named their magazine's module names it bare, as found from the stack's own module.
-				local magazinePreset = PresetMan:GetPreset("Magazine", item:GetStringValue("RepresentingMagazine"), item.ModuleName);
-				self.magazinesOfStacks[stackName] = magazinePreset and ToMagazine(magazinePreset) or false;
-			end
-
-			itemMagazine = self.magazinesOfStacks[stackName] or nil;
+			mapKey = "Magazine: " .. (item:StringValueExists("StackOf") and item:GetStringValue("StackOf") or item:GetModuleAndPresetName());
+		elseif item:StringValueExists("RepresentingLoad") or item:StringValueExists("RepresentingChambering") then
+			local load = item:StringValueExists("RepresentingLoad") and item:GetStringValue("RepresentingLoad") or item:GetStringValue("RepresentingChambering");
+			mapKey = "Load: " .. load;
+			-- The next magazine may be one the gun's own script chose, of the same load.
+			fitsNext = self.nextMagazine ~= nil and self.nextMagazine:StringValueExists("Load") and self.nextMagazine:GetStringValue("Load") == load;
 		end
 
-		local isNext = self.nextMagazine ~= nil and (item:GetModuleAndPresetName() == self.nextMagazine:GetModuleAndPresetName() or (itemMagazine ~= nil and itemMagazine.UniqueID == self.nextMagazine.UniqueID));
-
-		if isNext or (itemMagazine and not (itemMagazine:StringValueExists("FeedPattern") and self.acceptedFeedPatterns[itemMagazine:GetStringValue("FeedPattern")])) then
-			itemMagazine = nil;
+		if mapKey and self.magazinesOfStacks[mapKey] == nil then
+			self.magazinesOfStacks[mapKey] = self.firearmPreset:StringValueExists(mapKey) and self.firearmPreset:GetStringValue(mapKey) or false;
 		end
 
-		if isNext or itemMagazine or (self.load and (item:StringValueExists("RepresentingLoad") and item:GetStringValue("RepresentingLoad") or item:StringValueExists("RepresentingChambering") and item:GetStringValue("RepresentingChambering")) == self.load) then
-			if not ammo or (isNext and not ammoIsNext) then
+		local magazineName = mapKey and self.magazinesOfStacks[mapKey] or nil;
+
+		if magazineName then
+			fitsNext = fitsNext or (self.nextMagazine ~= nil and self.nextMagazine:GetModuleAndPresetName() == magazineName);
+
+			if not ammo and (not heldLoad or mapKey == "Load: " .. heldLoad) then
 				ammo = item;
-				ammoMagazine = itemMagazine;
-				ammoIsNext = isNext;
+				ammoMagazineName = magazineName;
+				ammoFitsNext = fitsNext;
 			end
 
 			carried = carried + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
@@ -104,22 +101,22 @@ function Update(self)
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
 	self.Reloadable = ammo ~= nil;
 
-	-- A pattern-mate drawn from when a reload completes means the loaded magazine's stack was lost that same frame, after the engine had cloned it.
-	if ammo and not ammoMagazine and self:DoneReloading() then
-		carried = carried - 1;
-
+	-- A stack drawn from that doesn't fit the next magazine when a reload completes means the loaded magazine's stack was lost that same frame, after the engine had cloned it.
+	if ammo and ammoFitsNext and self:DoneReloading() then
 		if ammo:GetNumberValue("StackRepresented") > 1 then
 			ammo:SendMessage("change_stack", -1);
 		else
 			rootParent:RemoveInventoryItem(ammo.ModuleName, ammo.PresetName);
 		end
+
+		carried = carried - 1;
 	end
 
-	-- A reload loads a clone of the next magazine, so a carried magazine of another accepted pattern is made the next one, and fires its own round.
-	if ammoMagazine then
-		self:SetNextMagazineName(ammoMagazine:GetModuleAndPresetName());
-		self.nextMagazine = ammoMagazine;
-		self.nextMagazineName = ammoMagazine.PresetName;
+	-- A reload loads a clone of the next magazine, so the gun is pointed at the magazine for the stack drawn from, and fires its round.
+	if ammo and not ammoFitsNext then
+		self:SetNextMagazineName(ammoMagazineName);
+		self.nextMagazine = ToMagazine(PresetMan:GetPreset("Magazine", ammoMagazineName, self.ModuleName));
+		self.nextMagazineName = self.nextMagazine.PresetName;
 	end
 
 	if rootParent.EquippedItem and rootParent.EquippedItem.UniqueID == self.UniqueID and rootParent.HUDVisible and rootParent:IsPlayerControlled() and not (rootParent.Jetpack and rootParent.Jetpack:IsEmitting()) then

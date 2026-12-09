@@ -147,6 +147,17 @@ do
 		end
 	end
 
+	-- Ours, rewritten every run: what a magazine's round is, read by guns at runtime without reading groups.
+	for module in PresetMan.Modules do
+		for entity in module.Presets do
+			local load = entity.ClassName == "Magazine" and ToMagazine(entity).NextRound and loadOf(ToMagazine(entity).NextRound);
+
+			if load then
+				ToMagazine(MovableMan:FindObjectByUniqueID(ToMagazine(entity).UniqueID)):SetStringValue("Load", load);
+			end
+		end
+	end
+
 	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMunitions.rte/Scripts/RequireHeldMagazine.lua");
 	local heldStackPath = PresetMan:GetFullModulePath("HeldMunitions.rte/Scripts/HeldStack.lua");
 	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMunitions.rte")).UniqueID));
@@ -176,6 +187,7 @@ do
 
 	local groups = {};
 	local groupsByKey = {};
+	local hookedFirearms = {};
 	local firstOfLoad = {};
 	local buyableFirearms = {};
 
@@ -384,6 +396,78 @@ do
 
 			if not firearm:HasScript(requireHeldMagazinePath) then
 				firearm:AddScript(requireHeldMagazinePath);
+			end
+
+			table.insert(hookedFirearms, { firearm = firearm, stack = stack });
+		end
+	end
+
+	-- A magazine is held as its HeldAs, else as the stack representing it, keyed by its StackOf or its own name as stacks merge.
+	local keyOfMagazine = {};
+
+	for _, hooked in ipairs(hookedFirearms) do
+		local stack = hooked.stack;
+
+		if stack:StringValueExists("RepresentingMagazine") then
+			keyOfMagazine[stack:GetStringValue("RepresentingMagazine")] = stack:StringValueExists("StackOf") and stack:GetStringValue("StackOf") or stack:GetModuleAndPresetName();
+		end
+	end
+
+	-- Each in load order.
+	local magazinesOfKey = {};
+	local tailoredMagazines = {};
+
+	for module in PresetMan.Modules do
+		for entity in module.Presets do
+			if entity.ClassName == "Magazine" then
+				local magazine = ToMagazine(entity);
+				local magazineName = magazine:GetModuleAndPresetName();
+				local key = magazine:StringValueExists("HeldAs") and magazine:GetStringValue("HeldAs") or keyOfMagazine[magazineName];
+
+				if magazine:StringValueExists("ForFirearm") then
+					local firearmName = magazine:GetStringValue("ForFirearm");
+					tailoredMagazines[firearmName] = tailoredMagazines[firearmName] or {};
+					table.insert(tailoredMagazines[firearmName], { name = magazineName, key = magazine:StringValueExists("HeldAs") and key, load = magazine:StringValueExists("Load") and magazine:GetStringValue("Load") });
+				elseif key then
+					magazinesOfKey[key] = magazinesOfKey[key] or {};
+					table.insert(magazinesOfKey[key], { name = magazineName, feedPattern = magazine:StringValueExists("FeedPattern") and magazine:GetStringValue("FeedPattern") });
+				end
+			end
+		end
+	end
+
+	-- Ours, rewritten every run: the magazine a gun loads for each stack it can take, Load: <load> for a held round and Magazine: <key> for a held magazine stack.
+	-- Later rules overwrite earlier ones, so they are set from the least preferred up.
+	for _, hooked in ipairs(hookedFirearms) do
+		local firearm = hooked.firearm;
+		local ownMagazineName = PresetMan:GetPreset("Magazine", firearm.Magazine.PresetName, firearm.Magazine.ModuleName):GetModuleAndPresetName();
+		local accepted = ", " .. (firearm:StringValueExists("FeedPattern") and firearm:GetStringValue("FeedPattern") or "") .. ", ";
+
+		for key, magazines in pairs(magazinesOfKey) do
+			for i = #magazines, 1, -1 do
+				if magazines[i].feedPattern and accepted:find(", " .. magazines[i].feedPattern .. ", ", 1, true) then
+					firearm:SetStringValue("Magazine: " .. key, magazines[i].name);
+				end
+			end
+		end
+
+		if hooked.stack:StringValueExists("RepresentingMagazine") then
+			firearm:SetStringValue("Magazine: " .. (hooked.stack:StringValueExists("StackOf") and hooked.stack:GetStringValue("StackOf") or hooked.stack:GetModuleAndPresetName()), ownMagazineName);
+		end
+
+		if firearm:IsInGroup("SingleLoads") and firearm.Magazine.NextRound then
+			local load = loadOf(firearm.Magazine.NextRound);
+
+			if load then
+				firearm:SetStringValue("Load: " .. load, ownMagazineName);
+			end
+		end
+
+		for _, tailored in ipairs(tailoredMagazines[firearm:GetModuleAndPresetName()] or {}) do
+			if tailored.key then
+				firearm:SetStringValue("Magazine: " .. tailored.key, tailored.name);
+			elseif tailored.load and firearm:IsInGroup("SingleLoads") then
+				firearm:SetStringValue("Load: " .. tailored.load, tailored.name);
 			end
 		end
 	end
