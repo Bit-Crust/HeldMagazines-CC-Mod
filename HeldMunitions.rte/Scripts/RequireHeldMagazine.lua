@@ -1,4 +1,14 @@
 function Create(self)
+	-- A saved magazine is read with the capacity of the rounds it had (Magazine.cpp:81), so it reads as full and can't be reloaded, or as infinite when it had none. The capacity can't be set, so the magazine is replaced; only when it differs from its preset's, as Void Wanderers does, so whichever of us is second changes nothing.
+	if self.Magazine then
+		local fresh = CreateMagazine(self.Magazine.PresetName, self.Magazine.ModuleName);
+
+		if fresh and fresh.Capacity ~= self.Magazine.Capacity then
+			fresh.RoundCount = self.Magazine.RoundCount;
+			self.Magazine = fresh;
+		end
+	end
+
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
 	-- The engine finds the next magazine by the name and module of the loaded one, which may be another mod's; GetNextMagazineName gives only the name.
 	local magazinePreset = self.Magazine and PresetMan:GetPreset("Magazine", self.Magazine.PresetName, self.Magazine.ModuleName) or PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
