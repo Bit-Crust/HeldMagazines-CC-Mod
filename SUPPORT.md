@@ -31,18 +31,18 @@ On a supplied stack, a `HeldDevice` in any module:
 - `MissionCritical = 1`, `RandomWeight = 0`, and no buy menu group.
 - Optional: `StackRepresented`, `DropQuantity`, `MassPerStack`, `StackOf`. Without them: 1, 1, `Mass / StackRepresented`, and, for a copy in another module, its original's module and preset name, so copies merge.
 - No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `BaseMunitions.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden.
-- Not `Stamped` or `SuppliedBy`, which mark the stacks we make.
+- Not in the group `Stamped`, and no `SuppliedBy`: these mark the stacks we make.
 
 On a gun, all optional:
 - `HeldStack` (StringValue): the stack's preset name in the gun's module, kept as given.
 - `FreeMagazines` (NumberValue): the grant, instead of our default of 4; 0 for none.
-- `NoHeldMagazine` (NumberValue): nonzero for never hooking this gun.
-- `SingleLoads` (NumberValue): nonzero for loading round by round; 0 also keeps others' data from making it so.
-- `FeedPattern: X` (NumberValue): accepts magazines of pattern X, besides its own magazine's.
+- `NoHeldMagazine` (group): never hook this gun.
+- `SingleLoads` (group): loads round by round.
+- `FeedPattern` (StringValue): the patterns of the magazines it accepts besides its own magazine's, comma-separated, as `Coalition Pistol, Coalition Heavy Pistol`.
 
 On a magazine: `FeedPattern` (StringValue). On a round: the group `Chambering: X`.
 
-All of these are custom values and groups, which do nothing without us.
+All of these are custom values and groups, which do nothing without us. A yes-or-no fact is a group, a value is a StringValue, several values are one comma-separated StringValue, and a round, which can't hold custom values, has groups of the form `Name: value`. A group written in INI is listed in its module's groups in the editor's object picker; one we add from Lua isn't, since registering a group has no Lua binding.
 
 ## Data for others' presets
 

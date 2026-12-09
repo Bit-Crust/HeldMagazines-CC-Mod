@@ -5,8 +5,15 @@ function Create(self)
 	local magazinePreset = self.Magazine and PresetMan:GetPreset("Magazine", self.Magazine.PresetName, self.Magazine.ModuleName) or PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
 	self.nextMagazine = magazinePreset and ToMagazine(magazinePreset);
 	self.nextMagazineName = self:GetNextMagazineName();
+	-- Read from the preset: a save writes custom values in full, so the gun's own would keep what another mod list gave it.
+	local preset = PresetMan:GetPreset("HDFirearm", self.PresetName, self.ModuleName);
+	self.acceptedFeedPatterns = {};
 
-	if self:GetNumberValue("SingleLoads") ~= 0 then
+	for feedPattern in (preset and ToHDFirearm(preset):StringValueExists("FeedPattern") and ToHDFirearm(preset):GetStringValue("FeedPattern") or ""):gmatch("[^,]+") do
+		self.acceptedFeedPatterns[feedPattern:match("^%s*(.-)%s*$")] = true;
+	end
+
+	if self:IsInGroup("SingleLoads") then
 		-- NextRound is nil for an empty magazine, so the round is read from the full preset.
 		self.round = self.nextMagazine and self.nextMagazine.NextRound;
 	end
@@ -61,7 +68,7 @@ function Update(self)
 
 		local isNext = self.nextMagazine ~= nil and (item:GetModuleAndPresetName() == self.nextMagazine:GetModuleAndPresetName() or (itemMagazine ~= nil and itemMagazine.UniqueID == self.nextMagazine.UniqueID));
 
-		if isNext or (itemMagazine and not (itemMagazine:StringValueExists("FeedPattern") and self:NumberValueExists("FeedPattern: " .. itemMagazine:GetStringValue("FeedPattern")))) then
+		if isNext or (itemMagazine and not (itemMagazine:StringValueExists("FeedPattern") and self.acceptedFeedPatterns[itemMagazine:GetStringValue("FeedPattern")])) then
 			itemMagazine = nil;
 		end
 

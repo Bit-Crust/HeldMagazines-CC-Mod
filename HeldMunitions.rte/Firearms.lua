@@ -33,6 +33,14 @@ do
 		return preset and preset.ModuleName == moduleName and MovableMan:FindObjectByUniqueID(ToMovableObject(preset).UniqueID) or nil;
 	end
 
+	local function acceptFeedPattern(firearm, feedPattern)
+		local accepted = firearm:StringValueExists("FeedPattern") and firearm:GetStringValue("FeedPattern") or "";
+
+		if not (", " .. accepted .. ", "):find(", " .. feedPattern .. ", ", 1, true) then
+			firearm:SetStringValue("FeedPattern", accepted == "" and feedPattern or accepted .. ", " .. feedPattern);
+		end
+	end
+
 	-- A module gives data for presets it doesn't own in Support/HeldMunitions.lua, as Void Wanderers finds Support/VoidWanderers.lua; a value a preset already has is its owner's or an earlier module's, and is kept.
 	for module in PresetMan.Modules do
 		local dataPath = module.FileName .. "/Support/HeldMunitions.lua";
@@ -68,15 +76,15 @@ do
 				local firearm = editablePreset("HDFirearm", moduleAndPresetName);
 
 				for _, feedPattern in ipairs(firearm and feedPatterns or {}) do
-					firearm:SetNumberValue("FeedPattern: " .. feedPattern, 1);
+					acceptFeedPattern(firearm, feedPattern);
 				end
 			end
 
 			for moduleAndPresetName in pairs(data.singleLoaders or {}) do
 				local firearm = editablePreset("HDFirearm", moduleAndPresetName);
 
-				if firearm and not firearm:NumberValueExists("SingleLoads") then
-					firearm:SetNumberValue("SingleLoads", 1);
+				if firearm then
+					firearm:AddToGroup("SingleLoads");
 				end
 			end
 		end
@@ -90,8 +98,7 @@ do
 				local magazinePreset = PresetMan:GetPreset("Magazine", magazine.PresetName, magazine.ModuleName);
 
 				if magazinePreset and ToMagazine(magazinePreset):StringValueExists("FeedPattern") then
-					local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(entity).UniqueID));
-					firearm:SetNumberValue("FeedPattern: " .. ToMagazine(magazinePreset):GetStringValue("FeedPattern"), 1);
+					acceptFeedPattern(ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(entity).UniqueID)), ToMagazine(magazinePreset):GetStringValue("FeedPattern"));
 				end
 			end
 		end
@@ -115,7 +122,7 @@ do
 	for module in PresetMan.Modules do
 		for entity in module.Presets do
 			-- A stack made here is Stamped, or a copy of a supplied one carrying SuppliedBy, and is not itself supplied.
-			if entity.ClassName == "HeldDevice" and not (ToHeldDevice(entity):NumberValueExists("Stamped") or ToHeldDevice(entity):StringValueExists("SuppliedBy")) then
+			if entity.ClassName == "HeldDevice" and not (entity:IsInGroup("Stamped") or ToHeldDevice(entity):StringValueExists("SuppliedBy")) then
 				local stack = ToHeldDevice(entity);
 				local represented = stack:StringValueExists("RepresentingMagazine") and stack:GetStringValue("RepresentingMagazine") or stack:StringValueExists("RepresentingChambering") and "Chambering: " .. stack:GetStringValue("RepresentingChambering");
 
@@ -147,27 +154,27 @@ do
 				local magazine = firearm.Magazine;
 				-- The engine finds the gun's next magazine by the name and module of the one it was read with.
 				local magazinePreset = magazine and PresetMan:GetPreset("Magazine", magazine.PresetName, magazine.ModuleName);
-				local armed = firearm:GetNumberValue("NoHeldMagazine") == 0 and firearm:IsInGroup("Weapons") and magazinePreset and magazine.RoundCount >= 0 and magazine.Capacity > 0;
+				local armed = not firearm:IsInGroup("NoHeldMagazine") and firearm:IsInGroup("Weapons") and magazinePreset and magazine.RoundCount >= 0 and magazine.Capacity > 0;
 
 				if armed and not firearm.Buyable then
 					local feedPattern = ToMagazine(magazinePreset):StringValueExists("FeedPattern") and ToMagazine(magazinePreset):GetStringValue("FeedPattern");
 					armed = false;
 
 					for _, buyableFirearm in ipairs(buyableFirearms) do
-						armed = armed or (feedPattern and buyableFirearm:NumberValueExists("FeedPattern: " .. feedPattern));
+						armed = armed or (feedPattern and buyableFirearm:StringValueExists("FeedPattern") and (", " .. buyableFirearm:GetStringValue("FeedPattern") .. ", "):find(", " .. feedPattern .. ", ", 1, true) ~= nil);
 					end
 				end
 
 				local namedStack = armed and firearm:StringValueExists("HeldStack") and PresetMan:GetPreset("HeldDevice", firearm:GetStringValue("HeldStack"), module.FileName);
 
 				-- A stack the gun names is kept, unless it was stamped and something supplied has come since.
-				if namedStack and not ToHeldDevice(namedStack):NumberValueExists("Stamped") then
+				if namedStack and not namedStack:IsInGroup("Stamped") then
 					table.insert(groups, { namedStack = ToHeldDevice(namedStack), firearms = { firearm } });
 				elseif armed then
 					local magazineName = magazinePreset:GetModuleAndPresetName();
 					local chambering;
 
-					if firearm:GetNumberValue("SingleLoads") ~= 0 and magazine.NextRound then
+					if firearm:IsInGroup("SingleLoads") and magazine.NextRound then
 						for group in magazine.NextRound.Groups do
 							chambering = chambering or group:match("^Chambering: (.*)$");
 						end
@@ -239,7 +246,7 @@ do
 			end
 		end
 
-		if stack and not stack:NumberValueExists("Stamped") then
+		if stack and not stack:IsInGroup("Stamped") then
 			if not stack:HasScript(heldStackPath) then
 				stack:AddScript(heldStackPath);
 			end
@@ -305,7 +312,7 @@ do
 			stereotype:SetNumberValue("StackRepresented", stackSize);
 			stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
 			stereotype:SetNumberValue("MassPerStack", massPerStack);
-			stereotype:SetNumberValue("Stamped", 1);
+			stereotype:AddToGroup("Stamped");
 			stereotype:AddToGroup("Tools");
 			stereotype:AddAttachable(attachment);
 
@@ -317,11 +324,11 @@ do
 			attachment.DeleteWhenRemovedFromParent = false;
 			stereotype:RemoveAttachable(attachment.UniqueID, false, false);
 			stereotype:RemoveFromGroup("Tools");
+			stereotype:RemoveFromGroup("Stamped");
 			-- Left on a stereotype, these would mark the next stack stamped from it.
 			stereotype:RemoveNumberValue("StackRepresented");
 			stereotype:RemoveNumberValue("DropQuantity");
 			stereotype:RemoveNumberValue("MassPerStack");
-			stereotype:RemoveNumberValue("Stamped");
 			stereotype:RemoveStringValue("RepresentingMagazine");
 			stereotype:RemoveStringValue("RepresentingChambering");
 			stereotype:RemoveStringValue("StackOf");
