@@ -71,15 +71,11 @@ function Update(self)
 
 	self.refreshedInventoryOf = rootParent.UniqueID;
 
-	-- A reload loads a clone of the next magazine, so a carried magazine of another accepted pattern is made the next one, and fires its own round.
-	if ammoMagazine then
-		self:SetNextMagazineName(ammoMagazine:GetModuleAndPresetName());
-	end
-
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
 	self.Reloadable = ammo ~= nil;
 
-	if ammo and self:DoneReloading() then
+	-- A pattern-mate drawn from when a reload completes means the loaded magazine's stack was lost that same frame, after the engine had cloned it.
+	if ammo and not ammoMagazine and self:DoneReloading() then
 		carried = carried - 1;
 
 		if ammo:GetNumberValue("StackRepresented") > 1 then
@@ -87,6 +83,11 @@ function Update(self)
 		else
 			rootParent:RemoveInventoryItem(ammo.ModuleName, ammo.PresetName);
 		end
+	end
+
+	-- A reload loads a clone of the next magazine, so a carried magazine of another accepted pattern is made the next one, and fires its own round.
+	if ammoMagazine then
+		self:SetNextMagazineName(ammoMagazine:GetModuleAndPresetName());
 	end
 
 	if rootParent.EquippedItem and rootParent.EquippedItem.UniqueID == self.UniqueID and rootParent.HUDVisible and rootParent:IsPlayerControlled() and not (rootParent.Jetpack and rootParent.Jetpack:IsEmitting()) then

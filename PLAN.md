@@ -41,6 +41,7 @@ Done.
 - Most of what this step was for already holds. Guns naming one magazine share its stack, matched by `RepresentingMagazine`, and stacks of one magazine stamped in different modules merge by `StackOf`.
 - What remains is the hand-assigned exception of the sharing rule: a detachable stack also fits every gun accepting its magazine's pattern. Stamping still makes one stack per (gun module, magazine).
 - The engine loads whatever `GetNextMagazineName()` names, so the gun is given `SetNextMagazineName` to the stack's magazine before the reload, and fires that magazine's round.
+- An unbuyable gun is hooked, and its magazines stamped, when a buyable gun accepts its magazine's pattern, so they can be bought for that gun.
 - The first data is the Coalition Pistol and Auto Pistol, a gun the base game dropped for being a near clone of the other; mods are where such pairs will mostly come from.
 
 ### 4. One stack, many guns

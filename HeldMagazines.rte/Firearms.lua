@@ -101,14 +101,34 @@ do
 	local stacks = {};
 	local stacksByKey = {};
 	local firstOfChambering = {};
+	local buyableFirearms = {};
+
+	for module in PresetMan.Modules do
+		for entity in module.Presets do
+			if entity.ClassName == "HDFirearm" and ToHDFirearm(entity).Buyable then
+				table.insert(buyableFirearms, ToHDFirearm(entity));
+			end
+		end
+	end
 
 	for module in PresetMan.Modules do
 		for entity in module.Presets do
 			if entity.ClassName == "HDFirearm" then
 				local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(entity).UniqueID));
 				local magazine = firearm.Magazine;
+				local armed = firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0;
 
-				if firearm.Buyable and firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0 then
+				if armed and not firearm.Buyable then
+					local magazinePreset = PresetMan:GetPreset("Magazine", magazine.PresetName, magazine.ModuleName);
+					local feedPattern = magazinePreset and ToMagazine(magazinePreset):StringValueExists("FeedPattern") and ToMagazine(magazinePreset):GetStringValue("FeedPattern");
+					armed = false;
+
+					for _, buyableFirearm in ipairs(buyableFirearms) do
+						armed = armed or (feedPattern and buyableFirearm:NumberValueExists("FeedPattern: " .. feedPattern));
+					end
+				end
+
+				if armed then
 					local magazineName = firearm:GetNextMagazineName();
 					local chambering;
 
