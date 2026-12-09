@@ -144,10 +144,7 @@ do
 
 	for _, stack in ipairs(stacks) do
 		if stack.handMadeStack then
-			if stack.chambering then
-				stack.handMadeStack:SetStringValue("StackOf", "HeldMagazines.rte/" .. stack.handMadeStack.PresetName);
-			end
-
+			stack.handMadeStack:SetStringValue("StackOf", "HeldMagazines.rte/" .. stack.handMadeStack.PresetName);
 			-- Only Tools are listed in the buy menu, so the original here stays out of it.
 			stack.handMadeStack:AddToGroup("Tools");
 
@@ -206,6 +203,8 @@ do
 				stereotype.PresetName = table.concat(stack.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
 				stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
 				stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
+				-- Stacks of one magazine stamped in different modules merge, unless counted in different units.
+				stereotype:SetStringValue("StackOf", (perRound and "Rounds of " or "") .. magazine:GetModuleAndPresetName());
 			end
 
 			stereotype.Mass = massPerStack * stackSize;
