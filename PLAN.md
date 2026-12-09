@@ -100,8 +100,8 @@ Each step is checked by launching the game and having a throwaway script, read b
 1. **Done.** Loads and home modules: the `Load` group with the standard default, one held stack per load in its home module, one magazine stack in its magazine's module, per-gun-module copies dropped, `HeldStack` qualified everywhere, `RepresentingChambering` read as the standard load. A save holding a dropped copy fails to load, which is accepted before release.
 2. **Done.** Gun-side maps: `Load:` and `Magazine:` values on guns and `Load` on magazines, read from the preset. `RequireHeldMagazine.lua`'s matching uses them, drawing in inventory order. `ForFirearm` and `HeldAs` are already read. Step 5 landed with it: without the hold, drawing in inventory order would retype a partly full tube.
 3. **Done.** Supplied loads: the gap report, `ForFirearm`, `HeldAs` and the templates in `SUPPORT.md`, and adopting a supplied stack no gun has as its own, in its home module, which the plan had missed: before, only a gun's own stack was adopted.
-4. **Example module.** Build the module above as a test module outside `BaseMunitions.rte`, with placeholder sprites.
-5. **Load switching.** Landed with step 2: a single loader holds its current load until the tube is empty. Tested with step 4, the first with two loads of one chambering.
+4. **Done.** Example module: `ExampleMunitions.rte`, the module above, with placeholder sprites. Its AP round only differs by name.
+5. **Done.** Load switching, landed with step 2: a single loader holds its current load until the tube is empty. Tested with step 4's incendiary shells.
 6. **Munitions menu.** The sub-menu, the pickup slice, the slice contract value, and the base selectors turned into loads.
 7. **Retyping rounds at fire time.** Last, because it is dirty and its effect on stability is unknown. Described below.
 

@@ -11,6 +11,8 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 - `HeldMunitions.rte` is the system. Unless named, a path below is in it.
 - `BaseMunitions.rte` is our data and supplied stacks for the Base modules: a supporting module like any other, inert without the system. Every round fired by a Base weapon has a chambering; every hooked gun has a supplied stack, so nothing in the Base modules is stamped. One INI per faction under `Devices/`. Each stack copies `Supplied Stack` and carries its sprite as an attachment and as its `IconFile`, with price at the stereotype's ratio of the gun's; stack size and mass are hand-tuned. Only the moon clip, stripper clip and shell box sprites are our own; every other sprite is a placeholder copied from the magazine, the projectile or a fallback to the path the real one replaces, with a `SpriteOffset` fitted to the placeholder's size.
 
+- `ExampleMunitions.rte` is a test supplier of alternative loads, incendiary 12 gauge and AP 7.62x39mm, with placeholder sprites, as in `SUPPORT.md`. It isn't released.
+
 ## Model
 
 - A **round** has a chambering. A **magazine** has a feed pattern, a chambering and a capacity. A **gun** has a chambering and accepts zero or more feed patterns; with none, it is loaded only round by round.
