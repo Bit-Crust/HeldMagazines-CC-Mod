@@ -138,14 +138,26 @@ do
 	end
 
 	local homeModuleOfLoad = {};
+	-- Only loads other than their chambering's standard one, which exist because something supplied them.
+	local chamberingOfSuppliedLoad = {};
 
 	for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
-		local load = not round:IsInGroup("WorkingCopy") and loadOf(round);
+		local load, chambering;
+
+		if not round:IsInGroup("WorkingCopy") then
+			load, chambering = loadOf(round);
+		end
 
 		if load and (not homeModuleOfLoad[load] or round.ModuleID < homeModuleOfLoad[load]) then
 			homeModuleOfLoad[load] = round.ModuleID;
 		end
+
+		if load and load ~= chambering then
+			chamberingOfSuppliedLoad[load] = chambering;
+		end
 	end
+
+	local loadOfMagazine = {};
 
 	-- Ours, rewritten every run: what a magazine's round is, read by guns at runtime without reading groups.
 	for module in PresetMan.Modules do
@@ -154,6 +166,7 @@ do
 
 			if load then
 				ToMagazine(MovableMan:FindObjectByUniqueID(ToMagazine(entity).UniqueID)):SetStringValue("Load", load);
+				loadOfMagazine[ToMagazine(entity):GetModuleAndPresetName()] = load;
 			end
 		end
 	end
@@ -262,54 +275,72 @@ do
 		end
 	end
 
-	for _, group in ipairs(groups) do
+	-- The supplied stack for what a stack represents, kept in its home module: one supplied there, else a copy of the first supplied in load order.
+	local function homeSuppliedStack(represented, moduleID)
 		local supplied;
 
-		-- A stack supplied in the stack's home module comes first, then load order.
-		for _, stack in ipairs(group.represented and suppliedStacks[group.represented] or {}) do
-			if not supplied or (stack.ModuleID == group.moduleID and supplied.ModuleID ~= group.moduleID) then
+		for _, stack in ipairs(suppliedStacks[represented] or {}) do
+			if not supplied or (stack.ModuleID == moduleID and supplied.ModuleID ~= moduleID) then
 				supplied = stack;
 			end
 		end
 
+		if not supplied then
+			return nil;
+		elseif supplied.ModuleID == moduleID then
+			return ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID));
+		end
+
+		local moduleName = PresetMan:GetDataModule(moduleID).FileName;
+		local suppliedName = supplied:GetModuleAndPresetName();
+
+		if not editablePreset("HeldDevice", moduleName .. "/" .. supplied.PresetName) then
+			addCopy("HeldDevice", ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), moduleID, function(copy)
+				copy:SetStringValue("SuppliedBy", suppliedName);
+
+				-- Copies in different modules merge.
+				if not copy:StringValueExists("StackOf") then
+					copy:SetStringValue("StackOf", suppliedName);
+				end
+			end);
+		end
+
+		local stack = editablePreset("HeldDevice", moduleName .. "/" .. supplied.PresetName);
+		-- A preset of that name the home module had of its own is not a copy, and not what is meant.
+		return stack and stack:GetStringValue("SuppliedBy") == suppliedName and ToHeldDevice(stack) or nil;
+	end
+
+	local function adopt(stack)
+		if not stack:HasScript(heldStackPath) then
+			stack:AddScript(heldStackPath);
+		end
+
+		-- Only Tools are listed in the buy menu, and Void Wanderers lists no MissionCritical item, so a supplied stack is hidden until here.
+		stack:AddToGroup("Tools");
+		stack.MissionCritical = false;
+	end
+
+	local adoptedStacks = {};
+	local representedByGroup = {};
+
+	for _, group in ipairs(groups) do
 		local stack;
 
 		if group.namedStack then
 			stack = ToHeldDevice(MovableMan:FindObjectByUniqueID(group.namedStack.UniqueID));
-		elseif supplied and supplied.ModuleID == group.moduleID then
-			stack = ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID));
-		elseif supplied then
-			local suppliedName = supplied:GetModuleAndPresetName();
-
-			if not editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName) then
-				addCopy("HeldDevice", ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), group.moduleID, function(copy)
-					copy:SetStringValue("SuppliedBy", suppliedName);
-
-					-- Copies in different modules merge.
-					if not copy:StringValueExists("StackOf") then
-						copy:SetStringValue("StackOf", suppliedName);
-					end
-				end);
-			end
-
-			stack = editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName);
-			-- A preset of that name the gun's module had of its own is not a copy, and not what the gun means.
-			stack = stack and stack:GetStringValue("SuppliedBy") == suppliedName and ToHeldDevice(stack) or nil;
 		else
-			for _, firearm in ipairs(group.firearms) do
+			representedByGroup[group.represented] = true;
+			stack = homeSuppliedStack(group.represented, group.moduleID);
+
+			for _, firearm in ipairs(not stack and group.firearms or {}) do
 				local stamped = firearm:StringValueExists("HeldStack") and editablePreset("HeldDevice", firearm:GetStringValue("HeldStack"));
 				stack = stamped and ToHeldDevice(stamped) or stack;
 			end
 		end
 
 		if stack and not stack:IsInGroup("Stamped") then
-			if not stack:HasScript(heldStackPath) then
-				stack:AddScript(heldStackPath);
-			end
-
-			-- Only Tools are listed in the buy menu, and Void Wanderers lists no MissionCritical item, so a supplied stack is hidden until here.
-			stack:AddToGroup("Tools");
-			stack.MissionCritical = false;
+			adopt(stack);
+			table.insert(adoptedStacks, stack);
 		elseif not stack then
 			local firearm = group.firstFirearm;
 			local magazine = group.magazine;
@@ -402,12 +433,35 @@ do
 		end
 	end
 
+	-- A stack supplied for another load or magazine than any gun's own, its home module being the load's or the magazine's.
+	for represented, stacks in pairs(suppliedStacks) do
+		if not representedByGroup[represented] then
+			local load = represented:match("^Load: (.*)$");
+			local magazine = not load and editablePreset("Magazine", represented);
+			local moduleID = load and (homeModuleOfLoad[load] or stacks[1].ModuleID) or magazine and magazine.ModuleID;
+			local stack = moduleID and homeSuppliedStack(represented, moduleID);
+
+			if stack then
+				adopt(stack);
+				table.insert(adoptedStacks, stack);
+			end
+		end
+	end
+
 	-- A magazine is held as its HeldAs, else as the stack representing it, keyed by its StackOf or its own name as stacks merge.
 	local keyOfMagazine = {};
 
-	for _, hooked in ipairs(hookedFirearms) do
-		local stack = hooked.stack;
+	local representingStacks = {};
 
+	for _, stack in ipairs(adoptedStacks) do
+		table.insert(representingStacks, stack);
+	end
+
+	for _, hooked in ipairs(hookedFirearms) do
+		table.insert(representingStacks, hooked.stack);
+	end
+
+	for _, stack in ipairs(representingStacks) do
 		if stack:StringValueExists("RepresentingMagazine") then
 			keyOfMagazine[stack:GetStringValue("RepresentingMagazine")] = stack:StringValueExists("StackOf") and stack:GetStringValue("StackOf") or stack:GetModuleAndPresetName();
 		end
@@ -438,36 +492,56 @@ do
 
 	-- Ours, rewritten every run: the magazine a gun loads for each stack it can take, Load: <load> for a held round and Magazine: <key> for a held magazine stack.
 	-- Later rules overwrite earlier ones, so they are set from the least preferred up.
+	-- Reported only by the run from the hook, which sees every module.
+	local reporting = PresetMan:GetModuleID("UserScenes.rte") >= 0;
+
 	for _, hooked in ipairs(hookedFirearms) do
 		local firearm = hooked.firearm;
+		local firearmName = firearm:GetModuleAndPresetName();
 		local ownMagazineName = PresetMan:GetPreset("Magazine", firearm.Magazine.PresetName, firearm.Magazine.ModuleName):GetModuleAndPresetName();
 		local accepted = ", " .. (firearm:StringValueExists("FeedPattern") and firearm:GetStringValue("FeedPattern") or "") .. ", ";
+		local singleLoads = firearm:IsInGroup("SingleLoads");
+		local ownLoad, chambering;
+		local map = {};
+
+		if firearm.Magazine.NextRound then
+			ownLoad, chambering = loadOf(firearm.Magazine.NextRound);
+		end
 
 		for key, magazines in pairs(magazinesOfKey) do
 			for i = #magazines, 1, -1 do
 				if magazines[i].feedPattern and accepted:find(", " .. magazines[i].feedPattern .. ", ", 1, true) then
-					firearm:SetStringValue("Magazine: " .. key, magazines[i].name);
+					map["Magazine: " .. key] = magazines[i].name;
 				end
 			end
 		end
 
 		if hooked.stack:StringValueExists("RepresentingMagazine") then
-			firearm:SetStringValue("Magazine: " .. (hooked.stack:StringValueExists("StackOf") and hooked.stack:GetStringValue("StackOf") or hooked.stack:GetModuleAndPresetName()), ownMagazineName);
+			map["Magazine: " .. (hooked.stack:StringValueExists("StackOf") and hooked.stack:GetStringValue("StackOf") or hooked.stack:GetModuleAndPresetName())] = ownMagazineName;
 		end
 
-		if firearm:IsInGroup("SingleLoads") and firearm.Magazine.NextRound then
-			local load = loadOf(firearm.Magazine.NextRound);
+		if singleLoads and ownLoad then
+			map["Load: " .. ownLoad] = ownMagazineName;
+		end
 
-			if load then
-				firearm:SetStringValue("Load: " .. load, ownMagazineName);
+		for _, tailored in ipairs(tailoredMagazines[firearmName] or {}) do
+			if tailored.key then
+				map["Magazine: " .. tailored.key] = tailored.name;
+			elseif tailored.load and singleLoads then
+				map["Load: " .. tailored.load] = tailored.name;
 			end
 		end
 
-		for _, tailored in ipairs(tailoredMagazines[firearm:GetModuleAndPresetName()] or {}) do
-			if tailored.key then
-				firearm:SetStringValue("Magazine: " .. tailored.key, tailored.name);
-			elseif tailored.load and firearm:IsInGroup("SingleLoads") then
-				firearm:SetStringValue("Load: " .. tailored.load, tailored.name);
+		local firedLoads = {};
+
+		for key, magazineName in pairs(map) do
+			firearm:SetStringValue(key, magazineName);
+			firedLoads[loadOfMagazine[magazineName] or ""] = true;
+		end
+
+		for load, loadChambering in pairs(reporting and chambering and chamberingOfSuppliedLoad or {}) do
+			if loadChambering == chambering and not firedLoads[load] then
+				ConsoleMan:PrintString("Held Munitions: nothing loads " .. load .. " into the " .. firearmName .. "; copy " .. ownMagazineName .. " with a round of that load, " .. (singleLoads and "and ForFirearm = " .. firearmName or "as a held magazine stack's magazine") .. ".");
 			end
 		end
 	end

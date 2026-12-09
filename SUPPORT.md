@@ -41,9 +41,53 @@ On a gun, all optional:
 - `SingleLoads` (group): loads round by round.
 - `FeedPattern` (StringValue): the patterns of the magazines it accepts besides its own magazine's, comma-separated, as `Coalition Pistol, Coalition Heavy Pistol`.
 
-On a magazine: `FeedPattern` (StringValue). On a round: the group `Chambering: X`, and `Load: Y` for a load other than its chambering's standard one.
+On a magazine, all optional:
+- `FeedPattern` (StringValue): its pattern.
+- `ForFirearm` (StringValue): the gun's module and preset name, for a magazine tailored to one gun. That gun loads it for its round's load if it single-loads, or for the stack its `HeldAs` names.
+- `HeldAs` (StringValue): the key of the held magazine stack it is loaded for, the stack's `StackOf` or else its module and preset name. Without it, a magazine is held as the stack whose `RepresentingMagazine` names it.
+
+On a round: the group `Chambering: X`, and `Load: Y` for a load other than its chambering's standard one.
 
 All of these are custom values and groups, which do nothing without us. A yes-or-no fact is a group, a value is a StringValue, several values are one comma-separated StringValue, and a round, which can't hold custom values, has groups of the form `Name: value`. A group written in INI is listed in its module's groups in the editor's object picker; one we add from Lua isn't, since registering a group has no Lua binding.
+
+## Supplying a load
+
+A load other than a chambering's standard one, incendiary 12 gauge say, is a round with `Load: Incendiary 12 gauge`, a stack, and a magazine for each gun that is to fire it. `ExampleMunitions.rte` is a worked example.
+
+- **Held rounds.** A stack with `RepresentingLoad`. Each single-load gun needs a magazine tailored to it: a copy of its own magazine, which brings its capacity, sprite and pattern, firing the load. A gun without one can't take the load. A round that depends on the gun, its FireVel say, can be a copy of the load's round per gun.
+
+```ini
+AddAmmo = Round
+	CopyOf = Browncoats.rte/Round Browncoat SG-10
+	PresetName = Round Incendiary 12 Gauge
+	AddToGroup = Chambering: 12 gauge
+	AddToGroup = Load: Incendiary 12 gauge
+
+AddAmmo = Magazine
+	CopyOf = Ronin.rte/Magazine Ronin SPAS 12
+	PresetName = Magazine Incendiary SPAS 12
+	RegularRound = Round
+		CopyOf = Round Incendiary 12 Gauge
+	AddCustomValue = StringValue
+		ForFirearm = Ronin.rte/SPAS 12
+```
+
+- **Held magazines.** A stack with `RepresentingMagazine` naming a magazine of the load, with its own `FeedPattern`. Every gun accepting that pattern fires it as it is; a gun that should fire it differently gets a copy tailored to it with `ForFirearm`, and `HeldAs` naming the stack. Set `TracerRound` too, or a copied magazine keeps firing its original tracers.
+
+```ini
+AddAmmo = Magazine
+	CopyOf = Ronin.rte/Magazine Ronin AK-47
+	PresetName = Magazine AP AK
+	RegularRound = Round
+		CopyOf = Round AP 7.62x39
+	TracerRound = Round
+		CopyOf = Round AP 7.62x39
+	AddCustomValue = StringValue
+		FeedPattern = AK
+```
+
+- **Gap report.** Once every mod has loaded, the console lists each hooked gun of a supplied load's chambering that nothing loads it into, with the magazine to copy for it. Write those and restart until the list is empty, or leave the gaps.
+- A stack is kept in its home module, a held round's in its load's, so a supplied load is listed only by the faction whose module first has a round of it.
 
 ## Data for others' presets
 
