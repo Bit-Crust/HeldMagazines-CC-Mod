@@ -76,6 +76,8 @@ do
 
 	for _, stack in ipairs(stacks) do
 		if stack.handMadeStack then
+			-- One original is added to every module needing it, and the copies merge as one.
+			stack.handMadeStack:SetStringValue("StackOf", "HeldMagazines.rte/" .. stack.handMadeStack.PresetName);
 			-- Only Tools are listed in the buy menu, so the original here stays out of it.
 			stack.handMadeStack:AddToGroup("Tools");
 
@@ -133,6 +135,8 @@ do
 			stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
 			stereotype:SetNumberValue("MassPerStack", massPerStack);
 			stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
+			-- Stacks of one magazine stamped in different modules merge, unless counted in different units.
+			stereotype:SetStringValue("StackOf", (perRound and "Rounds of " or "") .. magazine:GetModuleAndPresetName());
 			stereotype:AddToGroup("Tools");
 			stereotype:AddAttachable(attachment);
 
@@ -150,6 +154,7 @@ do
 			stereotype:RemoveNumberValue("DropQuantity");
 			stereotype:RemoveNumberValue("MassPerStack");
 			stereotype:RemoveStringValue("RepresentingMagazine");
+			stereotype:RemoveStringValue("StackOf");
 			stereotype:SetGoldValue(stereotypeGoldValue);
 			stereotype.Mass = stereotypeMass;
 			stereotype.Description = stereotypeDescription;
