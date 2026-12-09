@@ -27,6 +27,24 @@ do
 
 	local function editablePreset(className, moduleAndPresetName)
 		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
+
+		-- A Round isn't a MovableObject, so it can't be found by FindObjectByUniqueID; it is reached as nonconst through GetAllEntitiesOfGroup.
+		if className == "Round" then
+			local moduleID = PresetMan:GetModuleID(moduleName);
+
+			if moduleID < 0 then
+				return nil;
+			end
+
+			for round in PresetMan:GetAllEntitiesOfGroup("All", "Round", moduleID) do
+				if round.PresetName == presetName then
+					return round;
+				end
+			end
+
+			return nil;
+		end
+
 		-- A preset its module lacks is looked for in every module, or in the official ones, so only one found in the module named is the one meant.
 		local preset = PresetMan:GetPreset(className, presetName, moduleName);
 		-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
@@ -46,10 +64,14 @@ do
 		change(copy);
 		local added = PresetMan:AddPreset(copy, moduleID, false, "Same") and editablePreset(className, PresetMan:GetDataModule(moduleID).FileName .. "/" .. copy.PresetName);
 		copy.PresetName = workingName;
-		-- Hidden as a supplied stack is, and kept out of every search.
+		-- Kept out of every search, and hidden as a supplied stack is.
 		copy:AddToGroup("WorkingCopy");
-		copy:RemoveFromGroup("Tools");
-		copy.MissionCritical = true;
+
+		if className ~= "Round" then
+			copy:RemoveFromGroup("Tools");
+			copy.MissionCritical = true;
+		end
+
 		return added;
 	end
 
@@ -170,11 +192,13 @@ do
 	local homeModuleOfLoad = {};
 	-- Only loads other than their chambering's standard one, which exist because something supplied them.
 	local chamberingOfSuppliedLoad = {};
+	local chamberingOfLoad = {};
+	local loadsOfChambering = {};
 
 	for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
 		local load, chambering;
 
-		if not round:IsInGroup("WorkingCopy") then
+		if not (round:IsInGroup("WorkingCopy") or round:IsInGroup("RetypeSource")) then
 			load, chambering = loadOf(round);
 		end
 
@@ -185,9 +209,16 @@ do
 		if load and load ~= chambering then
 			chamberingOfSuppliedLoad[load] = chambering;
 		end
+
+		if load and not chamberingOfLoad[load] then
+			chamberingOfLoad[load] = chambering;
+			loadsOfChambering[chambering] = loadsOfChambering[chambering] or {};
+			table.insert(loadsOfChambering[chambering], load);
+		end
 	end
 
 	local loadOfMagazine = {};
+	local firstMagazineOfLoad = {};
 
 	-- Ours, rewritten every run: what a magazine's round is, read by guns at runtime without reading groups.
 	for module in PresetMan.Modules do
@@ -197,6 +228,7 @@ do
 			if load then
 				ToMagazine(MovableMan:FindObjectByUniqueID(ToMagazine(entity).UniqueID)):SetStringValue("Load", load);
 				loadOfMagazine[ToMagazine(entity):GetModuleAndPresetName()] = load;
+				firstMagazineOfLoad[load] = firstMagazineOfLoad[load] or ToMagazine(entity):GetModuleAndPresetName();
 			end
 		end
 	end
@@ -524,6 +556,7 @@ do
 	-- Later rules overwrite earlier ones, so they are set from the least preferred up.
 	-- Reported only by the run from the hook, which sees every module.
 	local reporting = PresetMan:GetModuleID("UserScenes.rte") >= 0;
+	local retypes = {};
 
 	for _, hooked in ipairs(hookedFirearms) do
 		local firearm = hooked.firearm;
@@ -550,29 +583,118 @@ do
 			map["Magazine: " .. (hooked.stack:StringValueExists("StackOf") and hooked.stack:GetStringValue("StackOf") or hooked.stack:GetModuleAndPresetName())] = ownMagazineName;
 		end
 
-		if singleLoads and ownLoad then
-			map["Load: " .. ownLoad] = ownMagazineName;
+		-- A single loader's own magazine takes every load of its chambering, its round written over as it fires.
+		for _, load in ipairs(singleLoads and chambering and loadsOfChambering[chambering] or {}) do
+			map["Load: " .. load] = ownMagazineName;
 		end
 
 		for _, tailored in ipairs(tailoredMagazines[firearmName] or {}) do
 			if tailored.key then
 				map["Magazine: " .. tailored.key] = tailored.name;
-			elseif tailored.load and singleLoads then
-				map["Load: " .. tailored.load] = tailored.name;
 			end
 		end
 
 		local firedLoads = {};
 
 		for key, magazineName in pairs(map) do
+			local load = key:match("^Load: (.*)$") or loadOfMagazine[magazineName];
 			firearm:SetStringValue(key, magazineName);
-			firedLoads[loadOfMagazine[magazineName] or ""] = true;
+			firedLoads[load or ""] = true;
+
+			-- What the gun fires of a load: a round tailored to it, else its own, else, from a magazine, that magazine's, else the load's first.
+			local sourceMagazineName = load == ownLoad and load and ownMagazineName or not key:find("^Load: ") and magazineName or firstMagazineOfLoad[load] or magazineName;
+
+			for _, tailored in ipairs(tailoredMagazines[firearmName] or {}) do
+				sourceMagazineName = load and tailored.load == load and tailored.name or sourceMagazineName;
+			end
+
+			table.insert(retypes, { firearm = firearm, key = "Retype: " .. magazineName .. " | " .. (load or ""), magazineName = magazineName, sourceMagazineName = sourceMagazineName });
 		end
 
 		for load, loadChambering in pairs(reporting and chambering and chamberingOfSuppliedLoad or {}) do
 			if loadChambering == chambering and not firedLoads[load] then
-				ConsoleMan:PrintString("Held Munitions: nothing loads " .. load .. " into the " .. firearmName .. "; copy " .. ownMagazineName .. " with a round of that load, " .. (singleLoads and "and ForFirearm = " .. firearmName or "as a held magazine stack's magazine") .. ".");
+				ConsoleMan:PrintString("Held Munitions: nothing loads " .. load .. " into the " .. firearmName .. "; copy " .. ownMagazineName .. " with a round of that load, as a held magazine stack's magazine.");
 			end
+		end
+	end
+
+	-- A magazine's rounds can only be read as the next one, which is its tracer when its count is a multiple of its ratio of rounds to tracers, so a copy of it is counted down; the rarer is the tracer.
+	local roundsOfMagazine = {};
+
+	local function roundsOf(magazineName)
+		if not roundsOfMagazine[magazineName] then
+			local moduleName, presetName = magazineName:match("^(.-)/(.*)$");
+			local magazine = CreateMagazine(presetName, moduleName);
+			local counts = {};
+			local names = {};
+
+			for roundCount = 1, math.min(math.max(magazine.Capacity, 1), 60) do
+				magazine.RoundCount = roundCount;
+				local name = magazine.NextRound and magazine.NextRound:GetModuleAndPresetName();
+
+				if name and not counts[name] then
+					counts[name] = 0;
+					table.insert(names, name);
+				end
+
+				if name then
+					counts[name] = counts[name] + 1;
+				end
+			end
+
+			table.sort(names, function(a, b) return counts[a] > counts[b]; end);
+			roundsOfMagazine[magazineName] = { regular = names[1], tracer = names[2] };
+			local editable = editablePreset("Magazine", magazineName);
+			editable:SetStringValue("RegularRound", names[1] or "");
+			editable:SetStringValue("TracerRound", names[2] or "");
+		end
+
+		return roundsOfMagazine[magazineName];
+	end
+
+	-- A round preset some gun fires another round from is written over at every shot by every gun firing it, from a hidden copy in its own module, so that the write moves no preset's module.
+	local contested = {};
+
+	for _, retype in ipairs(retypes) do
+		local rounds = roundsOf(retype.magazineName);
+		local sourceRounds = roundsOf(retype.sourceMagazineName);
+		retype.targets = { { target = rounds.regular, source = sourceRounds.regular }, { target = rounds.tracer, source = sourceRounds.tracer or sourceRounds.regular } };
+
+		for _, pair in ipairs(retype.targets) do
+			contested[pair.target or ""] = contested[pair.target or ""] or pair.target ~= nil and pair.source ~= pair.target;
+		end
+	end
+
+	local copied = {};
+
+	for _, retype in ipairs(retypes) do
+		local written = false;
+
+		for _, pair in ipairs(retype.targets) do
+			written = written or contested[pair.target or ""];
+		end
+
+		for _, pair in ipairs(written and retype.targets or {}) do
+			local targetModuleID = pair.target and pair.source and PresetMan:GetModuleID(pair.target:match("^(.-)/"));
+			local source = targetModuleID and not copied[targetModuleID .. pair.source] and editablePreset("Round", pair.source);
+
+			if source then
+				local copyName = source.PresetName .. " (retype source from " .. source.ModuleName .. ")";
+				copied[targetModuleID .. pair.source] = true;
+
+				if not editablePreset("Round", PresetMan:GetDataModule(targetModuleID).FileName .. "/" .. copyName) then
+					addCopy("Round", source, targetModuleID, function(copy)
+						copy.PresetName = copyName;
+						copy:AddToGroup("RetypeSource");
+					end);
+				end
+			end
+		end
+
+		if written then
+			retype.firearm:SetStringValue(retype.key, retype.sourceMagazineName);
+		elseif retype.firearm:StringValueExists(retype.key) then
+			retype.firearm:RemoveStringValue(retype.key);
 		end
 	end
 

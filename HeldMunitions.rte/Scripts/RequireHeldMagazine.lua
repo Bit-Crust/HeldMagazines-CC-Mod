@@ -10,8 +10,10 @@ function Create(self)
 	self.heldStack = self.firearmPreset:GetStringValue("HeldStack");
 	-- Keyed by Magazine: <key> or Load: <load>; the qualified magazine the gun loads for it, or false.
 	self.magazinesOfStacks = {};
-	self.tubeRounds = 0;
 	self.foreignNext = false;
+	self.loadsEachRound = self:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
+	-- Keyed by module ID, then preset name: the hidden copies of rounds written over that module's rounds as the gun fires.
+	self.sourceRounds = {};
 end
 
 function Update(self)
@@ -48,14 +50,20 @@ function Update(self)
 			self.loadedMagazine = loaded and ToMagazine(loaded);
 		end
 
-		self.tubeRounds = self.Magazine.RoundCount;
-	elseif self.FiredFrame then
-		-- A reload removes the magazine before scripts see it, so the rounds fired since it was last seen are counted off here.
-		self.tubeRounds = self.tubeRounds - self.RoundsFired;
 	end
 
-	-- ShotgunReload.lua loads every round as a fresh clone of the next magazine, so a single loader holding rounds keeps their load until it is empty.
-	local heldLoad = self:IsInGroup("SingleLoads") and self.tubeRounds > 0 and self.loadedMagazine and self.loadedMagazine:StringValueExists("Load") and self.loadedMagazine:GetStringValue("Load");
+	-- A single loader's tube is one magazine whose round is written over at each shot, so the load of each round in it is kept here, the last loaded last; saved, as the tube is.
+	local tubeLoads = {};
+
+	for load in (self:IsInGroup("SingleLoads") and self:GetStringValue("TubeLoads") or ""):gmatch("[^,]+") do
+		table.insert(tubeLoads, load:match("^%s*(.-)%s*$"));
+	end
+
+	-- A reload removes the magazine before scripts see it, so rounds fired are counted off whether or not it is there.
+	for _ = 1, self.FiredFrame and self.RoundsFired or 0 do
+		table.remove(tubeLoads);
+	end
+
 	local ammo;
 	local chosenAmmo;
 	local chosenCarried = false;
@@ -86,10 +94,9 @@ function Update(self)
 		if magazineName then
 			local count = item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1;
 			local candidate = { item = item, key = mapKey, magazineName = magazineName, load = load };
-			local drawable = not heldLoad or mapKey == "Load: " .. heldLoad;
 			chosenCarried = chosenCarried or mapKey == self.chosenKey;
-			ammo = ammo or drawable and candidate or nil;
-			chosenAmmo = chosenAmmo or drawable and mapKey == self.chosenKey and candidate or nil;
+			ammo = ammo or candidate;
+			chosenAmmo = chosenAmmo or mapKey == self.chosenKey and candidate or nil;
 			carried = carried + count;
 
 			if not menuStackOfKey[mapKey] then
@@ -114,9 +121,10 @@ function Update(self)
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
 	self.Reloadable = ammo ~= nil or self.foreignNext;
 
-	if self:DoneReloading() then
-		local loaded = self.loadedMagazine;
+	local loaded = self.loadedMagazine;
+	local reloaded = self:DoneReloading();
 
+	if reloaded then
 		-- A stack drawn from that isn't the loaded magazine's means that magazine's stack was lost in the very frame the engine cloned it, or that the magazine wasn't ours.
 		if ammo and loaded and (loaded:GetModuleAndPresetName() == ammo.magazineName or ammo.load and loaded:GetStringValue("Load") == ammo.load) then
 			if ammo.item:GetNumberValue("StackRepresented") > 1 then
@@ -126,9 +134,29 @@ function Update(self)
 			end
 
 			carried = carried - 1;
+
+			-- ShotgunReload.lua loads one round per reload; any other reload replaces the tube.
+			if not self.loadsEachRound then
+				tubeLoads = {};
+			end
+
+			table.insert(tubeLoads, ammo.load or loaded:GetStringValue("Load"));
 		end
 
 		self.foreignNext = false;
+	elseif self.Magazine and loaded and self.Magazine.RoundCount >= 0 then
+		-- ShotgunReload.lua sets the count of a reloaded tube a frame after the reload, so the tube is matched to it on any other; rounds of unknown load, such as a new gun's, are its magazine's own.
+		while #tubeLoads > self.Magazine.RoundCount do
+			table.remove(tubeLoads, 1);
+		end
+
+		while #tubeLoads < self.Magazine.RoundCount do
+			table.insert(tubeLoads, 1, loaded:GetStringValue("Load"));
+		end
+	end
+
+	if self:IsInGroup("SingleLoads") then
+		self:SetStringValue("TubeLoads", table.concat(tubeLoads, ", "));
 	end
 
 	-- A reload loads a clone of the next magazine, so the gun is pointed at the magazine for the stack drawn from, and fires its round. Of the same load, the next magazine may be one the gun's own script chose.
@@ -136,6 +164,38 @@ function Update(self)
 		self:SetNextMagazineName(ammo.magazineName);
 		self.nextMagazine = ToMagazine(PresetMan:GetPreset("Magazine", ammo.magazineName, self.ModuleName));
 		self.nextMagazineName = self.nextMagazine.PresetName;
+	end
+
+	-- No Round can be changed from Lua, but its preset can be cloned over by AddPreset, in place, so every magazine pointing to it fires the copy. This Update runs inside the gun's own, before it fires, and the clone it fires is made then.
+	if self.Magazine and self.Magazine.RoundCount ~= 0 and self:IsActivated() and loaded then
+		local load = self:IsInGroup("SingleLoads") and tubeLoads[#tubeLoads] or loaded:GetStringValue("Load");
+		local key = "Retype: " .. loaded:GetModuleAndPresetName() .. " | " .. load;
+		local sourceMagazine = self.firearmPreset:StringValueExists(key) and PresetMan:GetPreset("Magazine", self.firearmPreset:GetStringValue(key), self.ModuleName);
+		local target = sourceMagazine and self.Magazine.NextRound;
+
+		if target then
+			local targetName = target:GetModuleAndPresetName();
+			local roundName = ToMagazine(sourceMagazine):GetStringValue(loaded:GetStringValue("TracerRound") == targetName and "TracerRound" or "RegularRound");
+			roundName = roundName ~= "" and roundName or ToMagazine(sourceMagazine):GetStringValue("RegularRound");
+			local roundModuleName, roundPresetName = roundName:match("^(.-)/(.*)$");
+
+			if not self.sourceRounds[target.ModuleID] then
+				self.sourceRounds[target.ModuleID] = {};
+
+				for round in PresetMan:GetAllEntitiesOfGroup("RetypeSource", "Round", target.ModuleID) do
+					self.sourceRounds[target.ModuleID][round.PresetName] = round;
+				end
+			end
+
+			local source = roundPresetName and self.sourceRounds[target.ModuleID][roundPresetName .. " (retype source from " .. roundModuleName .. ")"];
+
+			if source then
+				local sourceName = source.PresetName;
+				source.PresetName = target.PresetName;
+				PresetMan:AddPreset(source, target.ModuleID, true, "Same");
+				source.PresetName = sourceName;
+			end
+		end
 	end
 
 	local pieMenu = rootParent.PieMenu;

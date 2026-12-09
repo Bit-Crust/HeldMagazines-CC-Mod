@@ -44,7 +44,7 @@ On a gun, all optional:
 
 On a magazine, all optional:
 - `FeedPattern` (StringValue): its pattern.
-- `ForFirearm` (StringValue): the gun's module and preset name, for a magazine tailored to one gun. That gun loads it for its round's load if it single-loads, or for the stack its `HeldAs` names.
+- `ForFirearm` (StringValue): the gun's module and preset name, for a magazine tailored to one gun. Its rounds are what that gun fires of their load, from whichever magazine; and the gun loads it for the stack its `HeldAs` names.
 - `HeldAs` (StringValue): the key of the held magazine stack it is loaded for, the stack's `StackOf` or else its module and preset name. Without it, a magazine is held as the stack whose `RepresentingMagazine` names it.
 
 On a round: the group `Chambering: X`, and `Load: Y` for a load other than its chambering's standard one.
@@ -53,9 +53,9 @@ All of these are custom values and groups, which do nothing without us. A yes-or
 
 ## Supplying a load
 
-A load other than a chambering's standard one, incendiary 12 gauge say, is a round with `Load: Incendiary 12 gauge`, a stack, and a magazine for each gun that is to fire it. `ExampleMunitions.rte` is a worked example.
+A load other than a chambering's standard one, incendiary 12 gauge say, is a round with `Load: Incendiary 12 gauge`, a stack, and a magazine holding the round. `ExampleMunitions.rte` is a worked example.
 
-- **Held rounds.** A stack with `RepresentingLoad`. Each single-load gun needs a magazine tailored to it: a copy of its own magazine, which brings its capacity, sprite and pattern, firing the load. A gun without one can't take the load. A round that depends on the gun, its FireVel say, can be a copy of the load's round per gun.
+- **Held rounds.** A stack with `RepresentingLoad`, and a magazine holding the load's round, any copy, through which the round is found. Every single-load gun of the chambering then takes the load into its own tube, its round written over as it fires. A gun that should fire the load differently, with its own FireVel say, gets a magazine tailored to it with `ForFirearm`, holding its own copy of the round.
 
 ```ini
 AddAmmo = Round
@@ -66,14 +66,12 @@ AddAmmo = Round
 
 AddAmmo = Magazine
 	CopyOf = Ronin.rte/Magazine Ronin SPAS 12
-	PresetName = Magazine Incendiary SPAS 12
+	PresetName = Magazine Incendiary 12 Gauge
 	RegularRound = Round
 		CopyOf = Round Incendiary 12 Gauge
-	AddCustomValue = StringValue
-		ForFirearm = Ronin.rte/SPAS 12
 ```
 
-- **Held magazines.** A stack with `RepresentingMagazine` naming a magazine of the load, with its own `FeedPattern`. Every gun accepting that pattern fires it as it is; a gun that should fire it differently gets a copy tailored to it with `ForFirearm`, and `HeldAs` naming the stack. Set `TracerRound` too, or a copied magazine keeps firing its original tracers.
+- **Held magazines.** A stack with `RepresentingMagazine` naming a magazine of the load, with its own `FeedPattern`. Every gun accepting that pattern fires it as it is, unless it has a round of that load of its own; a gun that should fire it differently gets a magazine tailored to it with `ForFirearm`, holding its own round. Set `TracerRound` too, or a copied magazine keeps firing its original tracers.
 
 ```ini
 AddAmmo = Magazine
@@ -87,7 +85,7 @@ AddAmmo = Magazine
 		FeedPattern = AK
 ```
 
-- **Gap report.** Once every mod has loaded, the console lists each hooked gun of a supplied load's chambering that nothing loads it into, with the magazine to copy for it. Write those and restart until the list is empty, or leave the gaps.
+- **Gap report.** Once every mod has loaded, the console lists each hooked gun of a supplied load's chambering that nothing loads it into, a detachable gun without a magazine of that load it accepts, with the magazine to copy for it. Write those and restart until the list is empty, or leave the gaps.
 - A stack is kept in its home module, a held round's in its load's, so a supplied load is listed only by the faction whose module first has a round of it.
 
 ## Data for others' presets

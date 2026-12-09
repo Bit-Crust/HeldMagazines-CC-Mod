@@ -63,7 +63,7 @@ The supplier writes everything; we make that mechanical and tell them what's mis
 
 It adds incendiary 12 gauge shells, AP 7.62x39mm, and an AP magazine for the AK platform, all buyable. It touches no other module's presets.
 
-- **Incendiary 12 gauge.** A held stack with `RepresentingLoad = Incendiary 12 gauge`. One round copying `Browncoats.rte/Round Browncoat SG-10` with the groups `Chambering: 12 gauge` and `Load: Incendiary 12 gauge`, plus optional per-gun copies of it. One magazine per single-load 12 gauge gun, each copying that gun's magazine with `ForFirearm` set: Base Shotgun, Old Stock Shotgun, Coalition Shotgun, Ronin SPAS 12, Model 590. Coalition's Auto Shotgun and Ronin's Double-Barrel Shotgun take detachable magazines, so a held shell fits neither; an incendiary magazine stack for them is a separate item.
+- **Incendiary 12 gauge.** A held stack with `RepresentingLoad = Incendiary 12 gauge`. One round copying `Browncoats.rte/Round Browncoat SG-10` with the groups `Chambering: 12 gauge` and `Load: Incendiary 12 gauge`, plus optional per-gun copies of it. Before step 7, one magazine per single-load 12 gauge gun, each copying that gun's magazine with `ForFirearm` set: Base Shotgun, Old Stock Shotgun, Coalition Shotgun, Ronin SPAS 12, Model 590; since, one magazine holding the round. Coalition's Auto Shotgun and Ronin's Double-Barrel Shotgun take detachable magazines, so a held shell fits neither; an incendiary magazine stack for them is a separate item.
 - **AP 7.62x39mm and the AP AK magazine.** One round with `Load: AP 7.62x39mm`. One magazine copying `Ronin.rte/Magazine Ronin AK-47`, pattern `AK`, with the AP round, as a held magazine stack. Every gun accepting `AK` fires it with that round's ballistics; a gun that should fire it differently gets a magazine tailored to it.
 - A held AP round fits no base gun, since no base gun single-loads 7.62x39mm. Until magazines can be charged from rounds (`STATUS.md`, Open), the AP load is sold as the magazine only.
 
@@ -103,7 +103,7 @@ Each step is checked by launching the game and having a throwaway script, read b
 4. **Done.** Example module: `ExampleMunitions.rte`, the module above, with placeholder sprites. Its AP round only differs by name.
 5. **Done.** Load switching, landed with step 2: a single loader holds its current load until the tube is empty. Tested with step 4's incendiary shells.
 6. **Done.** Munitions menu: the sub-menu, `MunitionsSlice`, the Magmaul's loads, and foreign magazines for the RPG-7's shovel. Kept from the gun's `Update`, as a gun's `WhilePieMenuOpen` listener isn't registered unless its scripts loaded before it was attached.
-7. **Retyping rounds at fire time.** Last, because it is dirty and its effect on stability is unknown. Described below.
+7. **Done.** Retyping rounds at fire time, as below, with what a gun fires of a load found through magazines (`STATUS.md`), and only contested round presets written. Survived 420 shots from ten guns sharing contested rounds, with reloads between, in one launch; unhooked guns firing a contested round remain the open hazard.
 
 ## Retyping rounds at fire time
 
