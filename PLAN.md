@@ -7,7 +7,7 @@ Goal: a held round always means one specific round, held once in its home module
 - A **load** is what a round semantically is: a chambering plus what the cartridge does (standard, incendiary, AP). It is the unit a held round and a held magazine stack stand for, and what the player buys.
 - A **logical round** is a `Round` preset: one load as fired from one gun. FireVel and the rest legitimately depend on the barrel, so one load may have many logical rounds. Rounds are only tagged, never merged.
 - A **physical magazine** is a `Magazine` preset: one load in one gun's feed. A magazine holds one regular and one tracer round preset; neither can be set from Lua, nor can any `Round` property (`LuaBindingsEntities.cpp:1121-1133`, all getters). A gun's next magazine can be set (`SetNextMagazineName`), so firing another load means pointing the gun at a magazine that holds it.
-- So a held stack stands for a load, and each gun that can fire it needs a physical magazine for it: for a detachable magazine, at least one that the gun's pattern accepts, and ideally one per gun with that gun's logical round; for an integral magazine, one per gun regardless, since the magazine is the gun's own tube or chamber, capacity included. To have one shell fit every gun, you need many shells that each fit one gun.
+- So a held stack stands for a load, and each gun that can fire it needs a physical magazine for it: for a detachable magazine, at least one that the gun's pattern accepts, and ideally one per gun with that gun's logical round; for an integral magazine, one per gun regardless, since the magazine is the gun's own tube or chamber, capacity included. To have one shell fit every gun, you need many shells that each fit one gun. Step 6 would remove this need, by rewriting the round preset itself at fire time.
 
 ## Loads
 
@@ -50,7 +50,6 @@ It adds incendiary 12 gauge shells, AP 7.62x39mm, and an AP magazine for the AK 
 
 ## Rejected
 
-- **One physical magazine per semantic magazine, retyped at fire time.** A gun's `Magazine` can be set from Lua, so a script could replace it with the tailored magazine, keeping `RoundCount`, before every shot. This works for anything under 3600 RPM, and nothing faster needs it, but it needs the tailored magazines anyway, so it saves the supplier nothing.
 - **One default logical round per load for every gun.** Allowed: a supplier may write one round and let every gun fire it. It isn't the target, because FireVel belongs to the barrel.
 
 ## Steps
@@ -60,6 +59,28 @@ It adds incendiary 12 gauge shells, AP 7.62x39mm, and an AP magazine for the AK 
 3. **Supplied loads.** Add `ForFirearm` and `HeldAs`, the gap report, and the templates in `SUPPORT.md`.
 4. **Example module.** Build the module above as a test module outside `BaseMunitions.rte`, with placeholder sprites.
 5. **Load switching.** For single loaders: hold the current load until the tube is empty or unloaded.
+6. **Retyping rounds at fire time.** Last, because it is dirty and its effect on stability is unknown. Described below.
+
+## Retyping rounds at fire time
+
+Just before a gun fires, its script copies the gun's tailored round for its loaded load over the round preset its magazine points to. Every gun then fires the right round from one shared magazine.
+
+- **Why it works.** A held gun's synchronous script `Update` runs inside the gun's own `Update`, just before the gun pops rounds: `HDFirearm::Update` → `HeldDevice::Update` → `Attachable::Update`, which runs the scripts (`Attachable.cpp:403`), and rounds are popped afterwards (`HDFirearm.cpp:727`). Guns update one at a time, after the threaded script phase (`MovableMan.cpp:1329-1395`). `PopNextRound` fires a clone of the round preset, so each gun fires a snapshot of the preset as of its own script.
+- **How.** No `Round` property is settable from Lua, but `PresetMan:AddPreset(round, moduleID, true)` clones an original preset over the one of its class and name in that module, in place, so magazines pointing to it still do (`DataModule::AddEntityPreset`). A tailored round is an original preset, reached as nonconst through `GetAllEntitiesOfGroup`. It is renamed to the target's name for the call and back afterwards; `PresetName` is settable from Lua without touching original-preset status (`Entity.h:254`).
+- **Every hooked gun writes.** The preset is shared by every magazine of that round, so every hooked gun firing it writes its own round each time, including writing the standard round back. Writing only when about to fire (activated, a round loaded) keeps it to one clone per firing gun per frame.
+- **What it removes.**
+  - Tailored magazines. A semantic magazine is one physical magazine.
+  - A single-load gun's alternative magazines entirely: its own tube fires whatever it writes into the tube's round.
+  - Mixed tubes. A gun keeps the sequence of loads in its tube as a value on itself, since `ShotgunReload.lua` replaces the magazine on every shell, and each shot writes the next one's round.
+  
+  Tailored rounds remain, one per gun and load, or one default per load.
+- **The 3600 RPM limit.** One write per gun per frame. At 60 updates a second, a gun popping several rounds in one frame fires them all as one load. That only matters for a mixed tube, and nothing that fast has one.
+- **Hazards to test.**
+  - `Clone` destroys the target and recreates it from the source. `Entity::Create` copies `m_DefinedInModule` and adds the source's groups, so the overwritten preset reports the tailored round's module and groups. Anything keyed by a round's `GetModuleAndPresetName` after load sees it move.
+  - Anything that reads the preset outside the firing gun's update sees the last gun's write: an unhooked gun or turret firing the same round, a magazine's `NextRound` in Lua, and AI aim. `GetAIFireVel` caches from the magazine once (`HDFirearm.cpp:443-447`).
+  - The preset's `m_FireSound` is a `SoundContainer` destroyed and copied on every write. Check that nothing plays from the preset's own container rather than a clone's.
+  - Presets aren't saved. Writes live in memory only and are redone at every shot, and `ReloadEntityPreset` restores the file's version.
+  - The cost of one `Round` clone per firing gun per frame.
 
 ## Open
 
