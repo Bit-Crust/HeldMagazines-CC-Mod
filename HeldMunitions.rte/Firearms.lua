@@ -5,15 +5,15 @@ do
 	if not LuaMan:FileExists("UserScenes.rte/Index.ini") then
 		-- Nothing lets a script show a dialog, except that the engine shows the name it was asked to load a saved game by when there is no such game.
 		-- No part of a path between slashes may be longer than 255 bytes, so each line starts a new part. Should the engine fail to make a path of it anyway, it is only printed to the console.
-		local text = "\n\nHeld Magazines won't work in this launch\n/ Cortex Command hadn't finished its first launch when Held Magazines was installed.\n/ Restart the game.\n\n";
+		local text = "\n\nHeld Munitions won't work in this launch\n/ Cortex Command hadn't finished its first launch when Held Munitions was installed.\n/ Restart the game.\n\n";
 		ConsoleMan:PrintString("ERROR: " .. text);
 		pcall(function() ActivityMan:LoadGame(text); end);
 		return;
 	end
 
-	for _, fileName in ipairs({ "_HeldMagazinesHook.ini", "_HeldMagazinesHook.lua" }) do
+	for _, fileName in ipairs({ "_HeldMunitionsHook.ini", "_HeldMunitionsHook.lua" }) do
 		if not LuaMan:FileExists("UserScenes.rte/" .. fileName) then
-			local template = LuaMan:FileOpen("HeldMagazines.rte/Hook/" .. fileName, "r");
+			local template = LuaMan:FileOpen("HeldMunitions.rte/Hook/" .. fileName, "r");
 			local hook = LuaMan:FileOpen("UserScenes.rte/" .. fileName, "w");
 
 			while not LuaMan:FileEOF(template) do
@@ -33,9 +33,9 @@ do
 		return preset and preset.ModuleName == moduleName and MovableMan:FindObjectByUniqueID(ToMovableObject(preset).UniqueID) or nil;
 	end
 
-	-- A module gives data for presets it doesn't own in Support/HeldMagazines.lua, as Void Wanderers finds Support/VoidWanderers.lua; a value a preset already has is its owner's or an earlier module's, and is kept.
+	-- A module gives data for presets it doesn't own in Support/HeldMunitions.lua, as Void Wanderers finds Support/VoidWanderers.lua; a value a preset already has is its owner's or an earlier module's, and is kept.
 	for module in PresetMan.Modules do
-		local dataPath = module.FileName .. "/Support/HeldMagazines.lua";
+		local dataPath = module.FileName .. "/Support/HeldMunitions.lua";
 
 		if LuaMan:FileExists(dataPath) then
 			local data = dofile(dataPath);
@@ -97,9 +97,9 @@ do
 		end
 	end
 
-	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/RequireHeldMagazine.lua");
-	local heldStackPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldStack.lua");
-	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMagazines.rte")).UniqueID));
+	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMunitions.rte/Scripts/RequireHeldMagazine.lua");
+	local heldStackPath = PresetMan:GetFullModulePath("HeldMunitions.rte/Scripts/HeldStack.lua");
+	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMunitions.rte")).UniqueID));
 	local magazinesPerStack = magazineStereotype:GetNumberValue("MagazinesPerStack");
 	local magazineLoadsPerRoundStack = magazineStereotype:GetNumberValue("MagazineLoadsPerRoundStack");
 	local goldValuePerFirearmValue = magazineStereotype:GetNumberValue("GoldValuePerFirearmValue");
@@ -266,8 +266,8 @@ do
 			local attachment;
 
 			if fallbackName then
-				stereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", fallbackName .. " Stereotype", "HeldMagazines.rte")).UniqueID));
-				attachment = CreateAttachable(fallbackName, "HeldMagazines.rte");
+				stereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", fallbackName .. " Stereotype", "HeldMunitions.rte")).UniqueID));
+				attachment = CreateAttachable(fallbackName, "HeldMunitions.rte");
 			else
 				attachment = CreateMagazine(magazine.PresetName, magazine.ModuleName);
 				attachment:EnableOrDisableAllScripts(false);
@@ -291,7 +291,7 @@ do
 				stereotype.PresetName = group.chambering .. " Rounds";
 				stereotype.Description = "Ammunition for any " .. group.chambering .. " gun loaded one round at a time.";
 				stereotype:SetStringValue("RepresentingChambering", group.chambering);
-				stereotype:SetStringValue("StackOf", "HeldMagazines.rte/" .. stereotype.PresetName);
+				stereotype:SetStringValue("StackOf", "HeldMunitions.rte/" .. stereotype.PresetName);
 			else
 				stereotype.PresetName = table.concat(group.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
 				stereotype.Description = "Ammunition for the " .. table.concat(group.firearmNames, ", ") .. ".";
@@ -359,7 +359,7 @@ do
 	magazineStereotype:SetNumberValue("GoldValuePerFirearmValue", goldValuePerFirearmValue);
 	magazineStereotype:SetNumberValue("FreeMagazines", freeMagazines);
 
-	local heldBandolierPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldBandolier.lua");
+	local heldBandolierPath = PresetMan:GetFullModulePath("HeldMunitions.rte/Scripts/HeldBandolier.lua");
 	local grenadeBandolierPath = PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/GrenadeBandolier.lua");
 
 	for module in PresetMan.Modules do

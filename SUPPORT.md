@@ -1,6 +1,6 @@
-# Held Magazines — Supporting Modules
+# Held Munitions — Supporting Modules
 
-Any module can supply its own held stacks, art and values included, at no cost when Held Magazines is absent, and have them used exactly as written when it is present. A module can also give data for presets it doesn't own. Our own stacks and data for the Base modules use the same contract. Stamping is only the fallback for guns no one supplied a stack for. How `Firearms.lua` carries this out is in `STATUS.md`.
+Any module can supply its own held stacks, art and values included, at no cost when Held Munitions is absent, and have them used exactly as written when it is present. A module can also give data for presets it doesn't own. Our own stacks and data for the Base modules use the same contract. Stamping is only the fallback for guns no one supplied a stack for. How `Firearms.lua` carries this out is in `STATUS.md`.
 
 ## Precedence
 
@@ -30,7 +30,7 @@ On a supplied stack, a `HeldDevice` in any module:
 - `RepresentingMagazine` (StringValue): the magazine's module and preset name, `Module.rte/Magazine Preset`. A held round has `RepresentingChambering` instead: the chambering, unqualified.
 - `MissionCritical = 1`, `RandomWeight = 0`, and no buy menu group.
 - Optional: `StackRepresented`, `DropQuantity`, `MassPerStack`, `StackOf`. Without them: 1, 1, `Mass / StackRepresented`, and, for a copy in another module, its original's module and preset name, so copies merge.
-- No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `HeldMagazines.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden.
+- No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `HeldMunitions.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden.
 - Not `Stamped` or `SuppliedBy`, which mark the stacks we make.
 
 On a gun, all optional:
@@ -46,7 +46,7 @@ All of these are custom values and groups, which do nothing without us.
 
 ## Data for others' presets
 
-INI can't mark another module's presets without redefining them, so a module gives such data in `Support/HeldMagazines.lua`, found in every loaded module as Void Wanderers finds `Support/VoidWanderers.lua`. It returns a table; every part is optional, and every key is a module and preset name:
+INI can't mark another module's presets without redefining them, so a module gives such data in `Support/HeldMunitions.lua`, found in every loaded module as Void Wanderers finds `Support/VoidWanderers.lua`. It returns a table; every part is optional, and every key is a module and preset name:
 
 ```lua
 return {
@@ -61,7 +61,7 @@ A key naming a preset that isn't loaded is skipped, so one data file can cover m
 
 ## Remaining
 
-- **Split.** The system as one module and our Base data (`Support/HeldMagazines.lua`, `Devices/Supplied.ini`, `Devices/Ronin/`) as a supporting module of its own, which reaches the system the same way a third party's would and serves as the worked example. Our copies' `StackOf` then names the new module, so stacks saved before the split stop merging with new ones, though they still feed their guns.
+- **Split.** The system as one module and our Base data (`Support/HeldMunitions.lua`, `Devices/Supplied.ini`, `Devices/Ronin/`) as a supporting module of its own, which reaches the system the same way a third party's would and serves as the worked example. Our copies' `StackOf` then names the new module, so stacks saved before the split stop merging with new ones, though they still feed their guns.
 - **Fill-out.** Data and supplied stacks, with a sprite and `IconFile` each, for the other Base modules, in the data module. The placeholder icon of stamped stacks then only remains on modded guns nobody supplied for.
 
 ## Open

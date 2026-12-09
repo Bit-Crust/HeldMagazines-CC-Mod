@@ -1,4 +1,4 @@
-# Held Magazines — Chambering Plan
+# Held Munitions — Chambering Plan
 
 Goal: decide what fits what the way real ammunition does, by two interfaces, and make loose rounds held items alongside magazines. Steps 1, 2 and 4 are done and tested in-game, step 1 as far as step 2 reads it; step 3 is written but untested; what exists otherwise is in `STATUS.md`.
 
@@ -20,7 +20,7 @@ Goal: decide what fits what the way real ammunition does, by two interfaces, and
 
 ### 1. Assignment data and tagging
 
-- `Support/HeldMagazines.lua` is hand-written data keyed by module and preset name: chambering for every base round (tracers included), pattern for every detachable magazine, patterns a gun accepts beyond its own magazine's, and single-load for every gun loaded round by round. Single-load is not `ShotgunReload.lua`: the M79 and RPC single-load without it.
+- `Support/HeldMunitions.lua` is hand-written data keyed by module and preset name: chambering for every base round (tracers included), pattern for every detachable magazine, patterns a gun accepts beyond its own magazine's, and single-load for every gun loaded round by round. Single-load is not `ShotgunReload.lua`: the M79 and RPC single-load without it.
 - A pass at the start of `Firearms.lua` applies it before stamping. INI can't mark another module's presets without redefining them.
 - `Round` isn't a MovableObject, so it's reached through `PresetMan:GetAllEntitiesOfGroup("All", "Round")`, which returns non-const entities. Every later read is `IsInGroup` on the const rounds from `NextRound` and `GetPreset`. Magazines and guns are reached as everywhere else, through `FindObjectByUniqueID`.
 - Saves don't write groups, but a loaded instance is cloned from its preset, which the pass has already marked, so nothing is lost.
