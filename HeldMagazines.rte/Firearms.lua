@@ -1,5 +1,5 @@
 -- Runs as this module loads, so that it works alone under -module, then again from a hook in UserScenes.rte, which loads after every mod.
--- A run changes nothing an earlier one did; each covers the mods loaded by then.
+-- Each run brings the registry to what everything loaded by then asks for; a run with nothing new changes nothing.
 do
 	-- The engine writes UserScenes.rte with its Index.ini at the end of the first launch, which also makes Mods/; without it, this mod was installed into an instance that never finished that launch.
 	if not LuaMan:FileExists("UserScenes.rte/Index.ini") then
@@ -25,21 +25,61 @@ do
 		end
 	end
 
-	local assignment = dofile("HeldMagazines.rte/Chambering.lua");
-
-	-- A Round isn't a MovableObject, so it can't hold custom values or be found by FindObjectByUniqueID; it is marked by group, reached as nonconst through GetAllEntitiesOfGroup.
-	for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
-		local chambering = assignment.chamberings[round:GetModuleAndPresetName()];
-
-		if chambering then
-			round:AddToGroup("Chambering: " .. chambering);
-		end
+	local function editablePreset(className, moduleAndPresetName)
+		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
+		-- A preset its module lacks is looked for in every module, or in the official ones, so only one found in the module named is the one meant.
+		local preset = PresetMan:GetPreset(className, presetName, moduleName);
+		-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
+		return preset and preset.ModuleName == moduleName and MovableMan:FindObjectByUniqueID(ToMovableObject(preset).UniqueID) or nil;
 	end
 
-	for moduleAndPresetName, feedPattern in pairs(assignment.feedPatterns) do
-		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
-		local magazine = ToMagazine(MovableMan:FindObjectByUniqueID(ToMagazine(PresetMan:GetPreset("Magazine", presetName, moduleName)).UniqueID));
-		magazine:SetStringValue("FeedPattern", feedPattern);
+	-- A module gives data for presets it doesn't own in Support/HeldMagazines.lua, as Void Wanderers finds Support/VoidWanderers.lua; a value a preset already has is its owner's or an earlier module's, and is kept.
+	for module in PresetMan.Modules do
+		local dataPath = module.FileName .. "/Support/HeldMagazines.lua";
+
+		if LuaMan:FileExists(dataPath) then
+			local data = dofile(dataPath);
+
+			if data.chamberings then
+				-- A Round isn't a MovableObject, so it can't hold custom values or be found by FindObjectByUniqueID; it is marked by group, reached as nonconst through GetAllEntitiesOfGroup.
+				for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
+					local chambering = data.chamberings[round:GetModuleAndPresetName()];
+					local chambered = false;
+
+					for group in round.Groups do
+						chambered = chambered or group:find("^Chambering: ") ~= nil;
+					end
+
+					if chambering and not chambered then
+						round:AddToGroup("Chambering: " .. chambering);
+					end
+				end
+			end
+
+			for moduleAndPresetName, feedPattern in pairs(data.feedPatterns or {}) do
+				local magazine = editablePreset("Magazine", moduleAndPresetName);
+
+				if magazine and not magazine:StringValueExists("FeedPattern") then
+					magazine:SetStringValue("FeedPattern", feedPattern);
+				end
+			end
+
+			for moduleAndPresetName, feedPatterns in pairs(data.acceptedFeedPatterns or {}) do
+				local firearm = editablePreset("HDFirearm", moduleAndPresetName);
+
+				for _, feedPattern in ipairs(firearm and feedPatterns or {}) do
+					firearm:SetNumberValue("FeedPattern: " .. feedPattern, 1);
+				end
+			end
+
+			for moduleAndPresetName in pairs(data.singleLoaders or {}) do
+				local firearm = editablePreset("HDFirearm", moduleAndPresetName);
+
+				if firearm and not firearm:NumberValueExists("SingleLoads") then
+					firearm:SetNumberValue("SingleLoads", 1);
+				end
+			end
+		end
 	end
 
 	for module in PresetMan.Modules do
@@ -57,23 +97,8 @@ do
 		end
 	end
 
-	for moduleAndPresetName, feedPatterns in pairs(assignment.acceptedFeedPatterns) do
-		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
-		local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(PresetMan:GetPreset("HDFirearm", presetName, moduleName)).UniqueID));
-
-		for _, feedPattern in ipairs(feedPatterns) do
-			firearm:SetNumberValue("FeedPattern: " .. feedPattern, 1);
-		end
-	end
-
-	for moduleAndPresetName in pairs(assignment.singleLoaders) do
-		local moduleName, presetName = moduleAndPresetName:match("^(.-)/(.*)$");
-		local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(PresetMan:GetPreset("HDFirearm", presetName, moduleName)).UniqueID));
-		firearm:SetNumberValue("SingleLoads", 1);
-	end
-
 	local requireHeldMagazinePath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/RequireHeldMagazine.lua");
-	-- GetPreset gives a const Entity, which can't be edited; FindObjectByUniqueID gives the same preset as a nonconst.
+	local heldStackPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldStack.lua");
 	local magazineStereotype = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(PresetMan:GetPreset("HeldDevice", "Held Magazine Stereotype", "HeldMagazines.rte")).UniqueID));
 	local magazinesPerStack = magazineStereotype:GetNumberValue("MagazinesPerStack");
 	local magazineLoadsPerRoundStack = magazineStereotype:GetNumberValue("MagazineLoadsPerRoundStack");
@@ -84,22 +109,26 @@ do
 	magazineStereotype:RemoveNumberValue("GoldValuePerFirearmValue");
 	magazineStereotype:RemoveNumberValue("FreeMagazines");
 
-	local handMadeStacks = {};
-	local handMadeHeldRounds = {};
+	-- Keyed by the qualified magazine, or "Chambering: " and the chambering; each lists its supplied stacks in load order.
+	local suppliedStacks = {};
 
-	for entity in PresetMan:GetDataModule(PresetMan:GetModuleID("HeldMagazines.rte")).Presets do
-		if entity.ClassName == "HeldDevice" and ToHeldDevice(entity):StringValueExists("RepresentingMagazine") then
-			local handMadeStack = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(entity).UniqueID));
-			handMadeStacks[handMadeStack:GetStringValue("RepresentingMagazine")] = handMadeStack;
-		elseif entity.ClassName == "HeldDevice" and ToHeldDevice(entity):StringValueExists("RepresentingChambering") then
-			local handMadeHeldRound = ToHeldDevice(MovableMan:FindObjectByUniqueID(ToHeldDevice(entity).UniqueID));
-			handMadeHeldRounds[handMadeHeldRound:GetStringValue("RepresentingChambering")] = handMadeHeldRound;
+	for module in PresetMan.Modules do
+		for entity in module.Presets do
+			-- A stack made here is Stamped, or a copy of a supplied one carrying SuppliedBy, and is not itself supplied.
+			if entity.ClassName == "HeldDevice" and not (ToHeldDevice(entity):NumberValueExists("Stamped") or ToHeldDevice(entity):StringValueExists("SuppliedBy")) then
+				local stack = ToHeldDevice(entity);
+				local represented = stack:StringValueExists("RepresentingMagazine") and stack:GetStringValue("RepresentingMagazine") or stack:StringValueExists("RepresentingChambering") and "Chambering: " .. stack:GetStringValue("RepresentingChambering");
+
+				if represented then
+					suppliedStacks[represented] = suppliedStacks[represented] or {};
+					table.insert(suppliedStacks[represented], stack);
+				end
+			end
 		end
 	end
 
-	local stacksToHook = {};
-	local stacks = {};
-	local stacksByKey = {};
+	local groups = {};
+	local groupsByKey = {};
 	local firstOfChambering = {};
 	local buyableFirearms = {};
 
@@ -116,11 +145,12 @@ do
 			if entity.ClassName == "HDFirearm" then
 				local firearm = ToHDFirearm(MovableMan:FindObjectByUniqueID(ToHDFirearm(entity).UniqueID));
 				local magazine = firearm.Magazine;
-				local armed = firearm:IsInGroup("Weapons") and magazine and magazine.RoundCount >= 0 and magazine.Capacity > 0;
+				-- The engine finds the gun's next magazine by the name and module of the one it was read with.
+				local magazinePreset = magazine and PresetMan:GetPreset("Magazine", magazine.PresetName, magazine.ModuleName);
+				local armed = firearm:GetNumberValue("NoHeldMagazine") == 0 and firearm:IsInGroup("Weapons") and magazinePreset and magazine.RoundCount >= 0 and magazine.Capacity > 0;
 
 				if armed and not firearm.Buyable then
-					local magazinePreset = PresetMan:GetPreset("Magazine", magazine.PresetName, magazine.ModuleName);
-					local feedPattern = magazinePreset and ToMagazine(magazinePreset):StringValueExists("FeedPattern") and ToMagazine(magazinePreset):GetStringValue("FeedPattern");
+					local feedPattern = ToMagazine(magazinePreset):StringValueExists("FeedPattern") and ToMagazine(magazinePreset):GetStringValue("FeedPattern");
 					armed = false;
 
 					for _, buyableFirearm in ipairs(buyableFirearms) do
@@ -128,11 +158,16 @@ do
 					end
 				end
 
-				if armed then
-					local magazineName = firearm:GetNextMagazineName();
+				local namedStack = armed and firearm:StringValueExists("HeldStack") and PresetMan:GetPreset("HeldDevice", firearm:GetStringValue("HeldStack"), module.FileName);
+
+				-- A stack the gun names is kept, unless it was stamped and something supplied has come since.
+				if namedStack and not ToHeldDevice(namedStack):NumberValueExists("Stamped") then
+					table.insert(groups, { namedStack = ToHeldDevice(namedStack), firearms = { firearm } });
+				elseif armed then
+					local magazineName = magazinePreset:GetModuleAndPresetName();
 					local chambering;
 
-					if firearm:NumberValueExists("SingleLoads") and magazine.NextRound then
+					if firearm:GetNumberValue("SingleLoads") ~= 0 and magazine.NextRound then
 						for group in magazine.NextRound.Groups do
 							chambering = chambering or group:match("^Chambering: (.*)$");
 						end
@@ -143,41 +178,79 @@ do
 						firstOfChambering[chambering] = { firearm = firearm, magazine = magazine };
 					end
 
-					if not firearm:HasScript(requireHeldMagazinePath) then
-						local key = firearm.ModuleID .. "/" .. (chambering and "Chambering: " .. chambering or magazineName);
-						local stack = stacksByKey[key];
+					local represented = chambering and "Chambering: " .. chambering or magazineName;
+					local key = firearm.ModuleID .. "/" .. represented;
+					local group = groupsByKey[key];
 
-						if not stack then
-							local first = chambering and firstOfChambering[chambering] or { firearm = firearm, magazine = magazine };
-							stack = { moduleID = firearm.ModuleID, magazineName = magazineName, chambering = chambering, firstFirearm = first.firearm, magazine = first.magazine, handMadeStack = chambering and handMadeHeldRounds[chambering] or handMadeStacks[magazineName], firearms = {}, firearmNames = {} };
-							stacksByKey[key] = stack;
-							table.insert(stacks, stack);
-						end
-
-						table.insert(stack.firearms, firearm);
-						table.insert(stack.firearmNames, firearm.PresetName);
+					if not group then
+						local first = chambering and firstOfChambering[chambering] or { firearm = firearm, magazine = magazine };
+						group = { moduleID = firearm.ModuleID, moduleName = module.FileName, represented = represented, magazineName = magazineName, chambering = chambering, firstFirearm = first.firearm, magazine = first.magazine, firearms = {}, firearmNames = {} };
+						groupsByKey[key] = group;
+						table.insert(groups, group);
 					end
+
+					table.insert(group.firearms, firearm);
+					table.insert(group.firearmNames, firearm.PresetName);
 				end
 			end
 		end
 	end
 
-	for _, stack in ipairs(stacks) do
-		if stack.handMadeStack then
-			stack.handMadeStack:SetStringValue("StackOf", "HeldMagazines.rte/" .. stack.handMadeStack.PresetName);
-			-- Only Tools are listed in the buy menu, so the original here stays out of it.
-			stack.handMadeStack:AddToGroup("Tools");
+	for _, group in ipairs(groups) do
+		local supplied;
 
-			if PresetMan:AddPreset(stack.handMadeStack, stack.moduleID, false, "Same") then
-				stack.presetName = stack.handMadeStack.PresetName;
-				table.insert(stacksToHook, stack);
+		-- The gun's own module comes first, then load order.
+		for _, stack in ipairs(group.represented and suppliedStacks[group.represented] or {}) do
+			if not supplied or (stack.ModuleID == group.moduleID and supplied.ModuleID ~= group.moduleID) then
+				supplied = stack;
+			end
+		end
+
+		local stack;
+
+		if group.namedStack then
+			stack = ToHeldDevice(MovableMan:FindObjectByUniqueID(group.namedStack.UniqueID));
+		elseif supplied and supplied.ModuleID == group.moduleID then
+			stack = ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID));
+		elseif supplied then
+			local suppliedName = supplied:GetModuleAndPresetName();
+
+			if not editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName) then
+				PresetMan:AddPreset(ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), group.moduleID, false, "Same");
+				local copy = editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName);
+
+				if copy then
+					copy:SetStringValue("SuppliedBy", suppliedName);
+
+					-- Copies in different modules merge.
+					if not copy:StringValueExists("StackOf") then
+						copy:SetStringValue("StackOf", suppliedName);
+					end
+				end
 			end
 
-			stack.handMadeStack:RemoveFromGroup("Tools");
+			stack = editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName);
+			-- A preset of that name the gun's module had of its own is not a copy, and not what the gun means.
+			stack = stack and stack:GetStringValue("SuppliedBy") == suppliedName and ToHeldDevice(stack) or nil;
 		else
-			local firearm = stack.firstFirearm;
-			local magazine = stack.magazine;
-			local perRound = stack.chambering ~= nil or firearm:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
+			for _, firearm in ipairs(group.firearms) do
+				local stamped = firearm:StringValueExists("HeldStack") and editablePreset("HeldDevice", group.moduleName .. "/" .. firearm:GetStringValue("HeldStack"));
+				stack = stamped and ToHeldDevice(stamped) or stack;
+			end
+		end
+
+		if stack and not stack:NumberValueExists("Stamped") then
+			if not stack:HasScript(heldStackPath) then
+				stack:AddScript(heldStackPath);
+			end
+
+			-- Only Tools are listed in the buy menu, and Void Wanderers lists no MissionCritical item, so a supplied stack is hidden until here.
+			stack:AddToGroup("Tools");
+			stack.MissionCritical = false;
+		elseif not stack then
+			local firearm = group.firstFirearm;
+			local magazine = group.magazine;
+			local perRound = group.chambering ~= nil or firearm:HasScript(PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/ShotgunReload.lua"));
 			local spriteless = magazine:GetSpriteWidth() <= 3 and magazine:GetSpriteHeight() <= 3;
 			local fallbackName;
 
@@ -214,17 +287,17 @@ do
 			local stereotypeGoldValue = stereotype:GetGoldValue(0, 1, 1);
 
 			-- No slash: a preset lookup by name takes everything before the first slash as a module name.
-			if stack.chambering then
-				stereotype.PresetName = stack.chambering .. " Rounds";
-				stereotype.Description = "Ammunition for any " .. stack.chambering .. " gun loaded one round at a time.";
-				stereotype:SetStringValue("RepresentingChambering", stack.chambering);
+			if group.chambering then
+				stereotype.PresetName = group.chambering .. " Rounds";
+				stereotype.Description = "Ammunition for any " .. group.chambering .. " gun loaded one round at a time.";
+				stereotype:SetStringValue("RepresentingChambering", group.chambering);
 				stereotype:SetStringValue("StackOf", "HeldMagazines.rte/" .. stereotype.PresetName);
 			else
-				stereotype.PresetName = table.concat(stack.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
-				stereotype.Description = "Ammunition for the " .. table.concat(stack.firearmNames, ", ") .. ".";
-				stereotype:SetStringValue("RepresentingMagazine", stack.magazineName);
+				stereotype.PresetName = table.concat(group.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
+				stereotype.Description = "Ammunition for the " .. table.concat(group.firearmNames, ", ") .. ".";
+				stereotype:SetStringValue("RepresentingMagazine", group.magazineName);
 				-- Stacks of one magazine stamped in different modules merge, unless counted in different units.
-				stereotype:SetStringValue("StackOf", (perRound and "Rounds of " or "") .. magazine:GetModuleAndPresetName());
+				stereotype:SetStringValue("StackOf", (perRound and "Rounds of " or "") .. group.magazineName);
 			end
 
 			stereotype.Mass = massPerStack * stackSize;
@@ -232,22 +305,23 @@ do
 			stereotype:SetNumberValue("StackRepresented", stackSize);
 			stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
 			stereotype:SetNumberValue("MassPerStack", massPerStack);
+			stereotype:SetNumberValue("Stamped", 1);
 			stereotype:AddToGroup("Tools");
 			stereotype:AddAttachable(attachment);
 
-			if PresetMan:AddPreset(stereotype, stack.moduleID, false, "Same") then
-				stack.presetName = stereotype.PresetName;
-				table.insert(stacksToHook, stack);
+			if PresetMan:AddPreset(stereotype, group.moduleID, false, "Same") then
+				stack = ToHeldDevice(editablePreset("HeldDevice", group.moduleName .. "/" .. stereotype.PresetName));
 			end
 
 			-- A removed attachment that deletes itself is handed to MovableMan, which must not happen to one on a preset.
 			attachment.DeleteWhenRemovedFromParent = false;
 			stereotype:RemoveAttachable(attachment.UniqueID, false, false);
 			stereotype:RemoveFromGroup("Tools");
-			-- Left on a stereotype, these would mark the next stack stamped from it, and a Representing value would make it a hand-made one on the next run.
+			-- Left on a stereotype, these would mark the next stack stamped from it.
 			stereotype:RemoveNumberValue("StackRepresented");
 			stereotype:RemoveNumberValue("DropQuantity");
 			stereotype:RemoveNumberValue("MassPerStack");
+			stereotype:RemoveNumberValue("Stamped");
 			stereotype:RemoveStringValue("RepresentingMagazine");
 			stereotype:RemoveStringValue("RepresentingChambering");
 			stereotype:RemoveStringValue("StackOf");
@@ -256,6 +330,28 @@ do
 			stereotype.Description = stereotypeDescription;
 			stereotype.PresetName = stereotypeName;
 		end
+
+		for _, firearm in ipairs(stack and group.firearms or {}) do
+			if firearm:StringValueExists("HeldStack") and firearm:GetStringValue("HeldStack") ~= stack.PresetName then
+				-- Only a stamped stack is replaced. It stays registered, so saves holding it still load, but is hidden as a supplied stack is.
+				local replaced = editablePreset("HeldDevice", group.moduleName .. "/" .. firearm:GetStringValue("HeldStack"));
+
+				if replaced then
+					replaced:RemoveFromGroup("Tools");
+					replaced.MissionCritical = true;
+				end
+			end
+
+			firearm:SetStringValue("HeldStack", stack.PresetName);
+
+			if not firearm:NumberValueExists("FreeMagazines") then
+				firearm:SetNumberValue("FreeMagazines", freeMagazines);
+			end
+
+			if not firearm:HasScript(requireHeldMagazinePath) then
+				firearm:AddScript(requireHeldMagazinePath);
+			end
+		end
 	end
 
 	magazineStereotype:SetNumberValue("MagazinesPerStack", magazinesPerStack);
@@ -263,15 +359,6 @@ do
 	magazineStereotype:SetNumberValue("GoldValuePerFirearmValue", goldValuePerFirearmValue);
 	magazineStereotype:SetNumberValue("FreeMagazines", freeMagazines);
 
-	for _, stack in ipairs(stacksToHook) do
-		for _, firearm in ipairs(stack.firearms) do
-			firearm:SetStringValue("HeldStack", stack.presetName);
-			firearm:SetNumberValue("FreeMagazines", freeMagazines);
-			firearm:AddScript(requireHeldMagazinePath);
-		end
-	end
-
-	local heldStackPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldStack.lua");
 	local heldBandolierPath = PresetMan:GetFullModulePath("HeldMagazines.rte/Scripts/HeldBandolier.lua");
 	local grenadeBandolierPath = PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/GrenadeBandolier.lua");
 

@@ -20,7 +20,7 @@ Goal: decide what fits what the way real ammunition does, by two interfaces, and
 
 ### 1. Assignment data and tagging
 
-- `Chambering.lua` is hand-written data keyed by module and preset name: chambering for every base round (tracers included), pattern for every detachable magazine, patterns a gun accepts beyond its own magazine's, and single-load for every gun loaded round by round. Single-load is not `ShotgunReload.lua`: the M79 and RPC single-load without it.
+- `Support/HeldMagazines.lua` is hand-written data keyed by module and preset name: chambering for every base round (tracers included), pattern for every detachable magazine, patterns a gun accepts beyond its own magazine's, and single-load for every gun loaded round by round. Single-load is not `ShotgunReload.lua`: the M79 and RPC single-load without it.
 - A pass at the start of `Firearms.lua` applies it before stamping. INI can't mark another module's presets without redefining them.
 - `Round` isn't a MovableObject, so it's reached through `PresetMan:GetAllEntitiesOfGroup("All", "Round")`, which returns non-const entities. Every later read is `IsInGroup` on the const rounds from `NextRound` and `GetPreset`. Magazines and guns are reached as everywhere else, through `FindObjectByUniqueID`.
 - Saves don't write groups, but a loaded instance is cloned from its preset, which the pass has already marked, so nothing is lost.
@@ -33,7 +33,7 @@ Goal: decide what fits what the way real ammunition does, by two interfaces, and
 Done.
 
 - A held round has exactly one preset per chambering. It never fires and has no ballistics; it stands in for every logical round of its chambering, so all of them are interchangeable here. Only chamberings some single-load gun fires get one until step 5.
-- The base ones are hand-made: 12 Gauge Shells (the Model 590's shell box, 20, drop 5), 7.92x57mm Cartridges (the former Kar98k stack), 40x46mm Grenades (the former M79 stack) and Rocket Propelled Chainsaws. Any other is stamped from `Held Shells Stereotype` with the per-round values of the first gun of its chambering.
+- The base ones are supplied: 12 Gauge Shells (the Model 590's shell box, 20, drop 5), 7.92x57mm Cartridges (the former Kar98k stack), 40x46mm Grenades (the former M79 stack) and Rocket Propelled Chainsaws. Any other is stamped from `Held Shells Stereotype` with the per-round values of the first gun of its chambering.
 - A single-load gun accepts any held round whose chambering is its round's. Loading is `ShotgunReload.lua`'s `RoundCount + 1`, or a full magazine of capacity 1; consumption stays one count per reload, and the magazine keeps firing its own logical round.
 
 ### 3. Feed patterns

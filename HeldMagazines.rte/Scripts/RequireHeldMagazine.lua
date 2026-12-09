@@ -1,11 +1,14 @@
 function Create(self)
 	self.stackIcon = CreateMOSParticle("Ammo Icon", "Base.rte");
 	self.magazinesOfStacks = {};
+	-- The engine finds the next magazine by the name and module of the loaded one, which may be another mod's; GetNextMagazineName gives only the name.
+	local magazinePreset = self.Magazine and PresetMan:GetPreset("Magazine", self.Magazine.PresetName, self.Magazine.ModuleName) or PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
+	self.nextMagazine = magazinePreset and ToMagazine(magazinePreset);
+	self.nextMagazineName = self:GetNextMagazineName();
 
-	if self:NumberValueExists("SingleLoads") then
+	if self:GetNumberValue("SingleLoads") ~= 0 then
 		-- NextRound is nil for an empty magazine, so the round is read from the full preset.
-		local magazinePreset = PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
-		self.round = magazinePreset and ToMagazine(magazinePreset).NextRound;
+		self.round = self.nextMagazine and self.nextMagazine.NextRound;
 	end
 end
 
@@ -27,7 +30,13 @@ function Update(self)
 		self:SetNumberValue("FreeMagazines", 0);
 	end
 
-	local magazineName = self:GetNextMagazineName();
+	if self:GetNextMagazineName() ~= self.nextMagazineName then
+		-- Another script set the next magazine; of the module it meant, the gun's own is the best guess.
+		local magazinePreset = PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
+		self.nextMagazine = magazinePreset and ToMagazine(magazinePreset);
+		self.nextMagazineName = self:GetNextMagazineName();
+	end
+
 	local ammo;
 	local ammoMagazine;
 	local ammoIsNext = false;
@@ -36,22 +45,24 @@ function Update(self)
 	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
-		local isNext = item.PresetName == magazineName or item:GetStringValue("RepresentingMagazine") == magazineName;
 		local itemMagazine;
 
-		if not isNext and item:StringValueExists("RepresentingMagazine") then
+		if item:StringValueExists("RepresentingMagazine") then
 			local stackName = item:GetModuleAndPresetName();
 
 			if self.magazinesOfStacks[stackName] == nil then
+				-- A stack saved before stacks named their magazine's module names it bare, as found from the stack's own module.
 				local magazinePreset = PresetMan:GetPreset("Magazine", item:GetStringValue("RepresentingMagazine"), item.ModuleName);
 				self.magazinesOfStacks[stackName] = magazinePreset and ToMagazine(magazinePreset) or false;
 			end
 
-			itemMagazine = self.magazinesOfStacks[stackName];
+			itemMagazine = self.magazinesOfStacks[stackName] or nil;
+		end
 
-			if itemMagazine and not (itemMagazine:StringValueExists("FeedPattern") and self:NumberValueExists("FeedPattern: " .. itemMagazine:GetStringValue("FeedPattern"))) then
-				itemMagazine = nil;
-			end
+		local isNext = self.nextMagazine ~= nil and (item:GetModuleAndPresetName() == self.nextMagazine:GetModuleAndPresetName() or (itemMagazine ~= nil and itemMagazine.UniqueID == self.nextMagazine.UniqueID));
+
+		if isNext or (itemMagazine and not (itemMagazine:StringValueExists("FeedPattern") and self:NumberValueExists("FeedPattern: " .. itemMagazine:GetStringValue("FeedPattern")))) then
+			itemMagazine = nil;
 		end
 
 		if isNext or itemMagazine or (self.round and item:StringValueExists("RepresentingChambering") and self.round:IsInGroup("Chambering: " .. item:GetStringValue("RepresentingChambering"))) then
@@ -88,6 +99,8 @@ function Update(self)
 	-- A reload loads a clone of the next magazine, so a carried magazine of another accepted pattern is made the next one, and fires its own round.
 	if ammoMagazine then
 		self:SetNextMagazineName(ammoMagazine:GetModuleAndPresetName());
+		self.nextMagazine = ammoMagazine;
+		self.nextMagazineName = ammoMagazine.PresetName;
 	end
 
 	if rootParent.EquippedItem and rootParent.EquippedItem.UniqueID == self.UniqueID and rootParent.HUDVisible and rootParent:IsPlayerControlled() and not (rootParent.Jetpack and rootParent.Jetpack:IsEmitting()) then
