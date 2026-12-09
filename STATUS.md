@@ -9,7 +9,7 @@ The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26
 ## Modules
 
 - `HeldMunitions.rte` is the system. Unless named, a path below is in it.
-- `BaseMunitions.rte` is our data and supplied stacks for the Base modules: a supporting module like any other, inert without the system. So far it covers one representative of each case: Old Stock and Ronin 7.62x39 (one chambering across modules, detachable), Old Stock SMG and Pistol (one round, two patterns), Coalition Pistol and Auto Pistol (one pattern, two magazines), the Old Stock and Ronin shotguns (tube, one chambering across modules), the Kar98k, the .357 (moon clip), the M79 and RPC (single-shot). Its supplied stacks are the .357 moon clips, whose stamped fallback would be wrong, and the held rounds of the single-loaded chamberings: 12 gauge (the Model 590's shell box, 20, drop 5), 7.92x57mm (the Kar98k's stripper clip, 15, drop 5), 40x46mm and chainsaw rockets. Each copies `Supplied Stack` and carries its sprite as an attachment and as its `IconFile`, with price at the stereotype's ratio of the gun's; stack size and mass are hand-tuned.
+- `BaseMunitions.rte` is our data and supplied stacks for the Base modules: a supporting module like any other, inert without the system. Every round fired by a Base weapon has a chambering; every hooked gun has a supplied stack, so nothing in the Base modules is stamped. One INI per faction under `Devices/`. Each stack copies `Supplied Stack` and carries its sprite as an attachment and as its `IconFile`, with price at the stereotype's ratio of the gun's; stack size and mass are hand-tuned. Only the moon clip, stripper clip and shell box sprites are our own; every other sprite is a placeholder copied from the magazine, the projectile or a fallback to the path the real one replaces, with a `SpriteOffset` fitted to the placeholder's size.
 
 ## Model
 
@@ -66,6 +66,10 @@ Every preset with `GrenadeBandolier.lua` and a finite `GrenadeCount` has that sc
 
 ## Decided
 
+- **Base categories.** Single-loaded: every gun with `ShotgunReload`, and every capacity-1 gun firing a physical round (rockets, grenades, shells, muzzleloaders, the crossbow). Detachable: everything else, energy cells included, as are the Marauder's and R-500's cylinders and the Flash's rocket pod, which reload whole; the Destroyer's magazine is a cell, since its script sets the charge as the round count. Unbuyable guns no buyable gun shares a pattern with stay unhooked, as do infinite ones.
+- **Base patterns.** One per magazine, except the Old Stock pairs: `OldStockReplacer` swaps a gun for its Old Stock counterpart, which fires the same round, so the two magazines share a pattern. The Blaster Pistol it sometimes swaps a Pistol for fires another round and doesn't.
+- **Magmaul.** Its pie menu switches its next magazine between fuel and fire; both rounds are one chambering, `Magmaul canister`, so a held canister loads either.
+
 - **Held rounds are distributed in rounds:** 12 gauge 20 (drop 5), 7.92x57mm 15 (drop 5).
 - **Distinct logical rounds of one chambering are kept as they are, not merged.** The preset says what the cartridge does fired from that gun, since FireVel legitimately depends on the barrel; group membership says what it is. The system reads chambering only from a Round.
 - **Packaging.** Its own mod; guns hooked and stacks stamped at load, no preset redefinition.
@@ -73,7 +77,8 @@ Every preset with `GrenadeBandolier.lua` and a finite `GrenadeCount` has that sc
 
 ## Open
 
-- **Base data.** Chambering, patterns and supplied stacks, each with its own sprite and `IconFile`, for every Base round, magazine and gun beyond the first representatives, Coalition's shotguns among them. It's hand work, and partly a balance decision.
+- **Base sprites.** Placeholders await art.
+- **Self-refilling magazines.** The Chainsaw refills its own fuel while idle, so a fuel stack is nearly never needed; it can't be left unhooked without a `NoHeldMagazine` in the support data, which has no key for it.
 - **AI ammo budget.** AI has no survival instinct and will burn through finite ammo in seconds. How much to give it, and through what (loadouts, regen, bandolier-style replenish, difficulty scaling), is undecided.
 - **Partial and empty magazines.** A held magazine stack counts only full magazines. A partial one, from a tactical reload, wouldn't stack with full ones and would be the last choice for a reload; spent magazines would go into the inventory as empty held magazines instead of falling as debris. Charging a magazine from held rounds depends on this, as does associating held rounds with every magazine of their chambering, so that one magazine and many rounds is as valid a load as many full magazines. How held rounds charge a magazine is undecided.
 - **Power cells.** Scripted recharging; spare cells are magazine stacks.
