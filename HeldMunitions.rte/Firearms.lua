@@ -33,6 +33,26 @@ do
 		return preset and preset.ModuleName == moduleName and MovableMan:FindObjectByUniqueID(ToMovableObject(preset).UniqueID) or nil;
 	end
 
+	-- AddPreset sets the module of the preset given to the module it adds a copy to, and Lua can't set a module back, so a preset is never itself added to another module.
+	-- It is added to its own module again under another name, which moves nothing, and that working copy is changed and added in its place; the next add remakes it from the preset.
+	local function addCopy(className, preset, moduleID, change)
+		local presetName = preset.PresetName;
+		local workingName = presetName .. " (working copy)";
+		preset.PresetName = workingName;
+		PresetMan:AddPreset(preset, preset.ModuleID, true, "Same");
+		preset.PresetName = presetName;
+		local copy = editablePreset(className, preset.ModuleName .. "/" .. workingName);
+		copy.PresetName = presetName;
+		change(copy);
+		local added = PresetMan:AddPreset(copy, moduleID, false, "Same") and editablePreset(className, PresetMan:GetDataModule(moduleID).FileName .. "/" .. copy.PresetName);
+		copy.PresetName = workingName;
+		-- Hidden as a supplied stack is, and kept out of every search.
+		copy:AddToGroup("WorkingCopy");
+		copy:RemoveFromGroup("Tools");
+		copy.MissionCritical = true;
+		return added;
+	end
+
 	local function acceptFeedPattern(firearm, feedPattern)
 		local accepted = firearm:StringValueExists("FeedPattern") and firearm:GetStringValue("FeedPattern") or "";
 
@@ -111,18 +131,14 @@ do
 	local magazineLoadsPerRoundStack = magazineStereotype:GetNumberValue("MagazineLoadsPerRoundStack");
 	local goldValuePerFirearmValue = magazineStereotype:GetNumberValue("GoldValuePerFirearmValue");
 	local freeMagazines = magazineStereotype:GetNumberValue("FreeMagazines");
-	magazineStereotype:RemoveNumberValue("MagazinesPerStack");
-	magazineStereotype:RemoveNumberValue("MagazineLoadsPerRoundStack");
-	magazineStereotype:RemoveNumberValue("GoldValuePerFirearmValue");
-	magazineStereotype:RemoveNumberValue("FreeMagazines");
 
 	-- Keyed by the qualified magazine, or "Chambering: " and the chambering; each lists its supplied stacks in load order.
 	local suppliedStacks = {};
 
 	for module in PresetMan.Modules do
 		for entity in module.Presets do
-			-- A stack made here is Stamped, or a copy of a supplied one carrying SuppliedBy, and is not itself supplied.
-			if entity.ClassName == "HeldDevice" and not (entity:IsInGroup("Stamped") or ToHeldDevice(entity):StringValueExists("SuppliedBy")) then
+			-- A stack made here is Stamped, a copy of a supplied one carrying SuppliedBy, or a WorkingCopy, and is not itself supplied.
+			if entity.ClassName == "HeldDevice" and not (entity:IsInGroup("Stamped") or entity:IsInGroup("WorkingCopy") or ToHeldDevice(entity):StringValueExists("SuppliedBy")) then
 				local stack = ToHeldDevice(entity);
 				local represented = stack:StringValueExists("RepresentingMagazine") and stack:GetStringValue("RepresentingMagazine") or stack:StringValueExists("RepresentingChambering") and "Chambering: " .. stack:GetStringValue("RepresentingChambering");
 
@@ -223,17 +239,14 @@ do
 			local suppliedName = supplied:GetModuleAndPresetName();
 
 			if not editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName) then
-				PresetMan:AddPreset(ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), group.moduleID, false, "Same");
-				local copy = editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName);
-
-				if copy then
+				addCopy("HeldDevice", ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), group.moduleID, function(copy)
 					copy:SetStringValue("SuppliedBy", suppliedName);
 
 					-- Copies in different modules merge.
 					if not copy:StringValueExists("StackOf") then
 						copy:SetStringValue("StackOf", suppliedName);
 					end
-				end
+				end);
 			end
 
 			stack = editablePreset("HeldDevice", group.moduleName .. "/" .. supplied.PresetName);
@@ -288,54 +301,38 @@ do
 
 			local stackSize = perRound and magazine.Capacity * magazineLoadsPerRoundStack or magazinesPerStack;
 			local massPerStack = perRound and magazine.Mass / magazine.Capacity or magazine.Mass;
-			local stereotypeName = stereotype.PresetName;
-			local stereotypeDescription = stereotype.Description;
-			local stereotypeMass = stereotype.Mass;
-			local stereotypeGoldValue = stereotype:GetGoldValue(0, 1, 1);
 
-			-- No slash: a preset lookup by name takes everything before the first slash as a module name.
-			if group.chambering then
-				stereotype.PresetName = group.chambering .. " Rounds";
-				stereotype.Description = "Ammunition for any " .. group.chambering .. " gun loaded one round at a time.";
-				stereotype:SetStringValue("RepresentingChambering", group.chambering);
-				stereotype:SetStringValue("StackOf", "HeldMunitions.rte/" .. stereotype.PresetName);
-			else
-				stereotype.PresetName = table.concat(group.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
-				stereotype.Description = "Ammunition for the " .. table.concat(group.firearmNames, ", ") .. ".";
-				stereotype:SetStringValue("RepresentingMagazine", group.magazineName);
-				-- Stacks of one magazine stamped in different modules merge, unless counted in different units.
-				stereotype:SetStringValue("StackOf", (perRound and "Rounds of " or "") .. group.magazineName);
-			end
+			stack = addCopy("HeldDevice", stereotype, group.moduleID, function(copy)
+				copy = ToHeldDevice(copy);
 
-			stereotype.Mass = massPerStack * stackSize;
-			stereotype:SetGoldValue(goldValuePerFirearmValue * firearm:GetGoldValue(0, 1, 1));
-			stereotype:SetNumberValue("StackRepresented", stackSize);
-			stereotype:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
-			stereotype:SetNumberValue("MassPerStack", massPerStack);
-			stereotype:AddToGroup("Stamped");
-			stereotype:AddToGroup("Tools");
-			stereotype:AddAttachable(attachment);
+				-- No slash: a preset lookup by name takes everything before the first slash as a module name.
+				if group.chambering then
+					copy.PresetName = group.chambering .. " Rounds";
+					copy.Description = "Ammunition for any " .. group.chambering .. " gun loaded one round at a time.";
+					copy:SetStringValue("RepresentingChambering", group.chambering);
+					copy:SetStringValue("StackOf", "HeldMunitions.rte/" .. copy.PresetName);
+				else
+					copy.PresetName = table.concat(group.firearmNames, ", ") .. (perRound and " Rounds" or " Magazines");
+					copy.Description = "Ammunition for the " .. table.concat(group.firearmNames, ", ") .. ".";
+					copy:SetStringValue("RepresentingMagazine", group.magazineName);
+					-- Stacks of one magazine stamped in different modules merge, unless counted in different units.
+					copy:SetStringValue("StackOf", (perRound and "Rounds of " or "") .. group.magazineName);
+				end
 
-			if PresetMan:AddPreset(stereotype, group.moduleID, false, "Same") then
-				stack = ToHeldDevice(editablePreset("HeldDevice", group.moduleName .. "/" .. stereotype.PresetName));
-			end
-
-			-- A removed attachment that deletes itself is handed to MovableMan, which must not happen to one on a preset.
-			attachment.DeleteWhenRemovedFromParent = false;
-			stereotype:RemoveAttachable(attachment.UniqueID, false, false);
-			stereotype:RemoveFromGroup("Tools");
-			stereotype:RemoveFromGroup("Stamped");
-			-- Left on a stereotype, these would mark the next stack stamped from it.
-			stereotype:RemoveNumberValue("StackRepresented");
-			stereotype:RemoveNumberValue("DropQuantity");
-			stereotype:RemoveNumberValue("MassPerStack");
-			stereotype:RemoveStringValue("RepresentingMagazine");
-			stereotype:RemoveStringValue("RepresentingChambering");
-			stereotype:RemoveStringValue("StackOf");
-			stereotype:SetGoldValue(stereotypeGoldValue);
-			stereotype.Mass = stereotypeMass;
-			stereotype.Description = stereotypeDescription;
-			stereotype.PresetName = stereotypeName;
+				copy:RemoveNumberValue("MagazinesPerStack");
+				copy:RemoveNumberValue("MagazineLoadsPerRoundStack");
+				copy:RemoveNumberValue("GoldValuePerFirearmValue");
+				copy:RemoveNumberValue("FreeMagazines");
+				copy.Mass = massPerStack * stackSize;
+				copy:SetGoldValue(goldValuePerFirearmValue * firearm:GetGoldValue(0, 1, 1));
+				copy:SetNumberValue("StackRepresented", stackSize);
+				copy:SetNumberValue("DropQuantity", perRound and magazine.Capacity or 1);
+				copy:SetNumberValue("MassPerStack", massPerStack);
+				copy:AddToGroup("Stamped");
+				copy:AddToGroup("Tools");
+				copy:AddAttachable(attachment);
+			end);
+			stack = stack and ToHeldDevice(stack);
 		end
 
 		for _, firearm in ipairs(stack and group.firearms or {}) do
@@ -360,11 +357,6 @@ do
 			end
 		end
 	end
-
-	magazineStereotype:SetNumberValue("MagazinesPerStack", magazinesPerStack);
-	magazineStereotype:SetNumberValue("MagazineLoadsPerRoundStack", magazineLoadsPerRoundStack);
-	magazineStereotype:SetNumberValue("GoldValuePerFirearmValue", goldValuePerFirearmValue);
-	magazineStereotype:SetNumberValue("FreeMagazines", freeMagazines);
 
 	local heldBandolierPath = PresetMan:GetFullModulePath("HeldMunitions.rte/Scripts/HeldBandolier.lua");
 	local grenadeBandolierPath = PresetMan:GetFullModulePath("Base.rte/Devices/Shared/Scripts/GrenadeBandolier.lua");
