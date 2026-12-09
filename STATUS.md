@@ -87,6 +87,8 @@ A stack no hooked gun has as its own, a supplied load's, is given to no faction,
 - **RPG-7.** Its pie slice loading a carried Shovel is kept, as a foreign magazine. **Coalition Missile Launcher.** Its pie functions are attached to no slice in v6.2.2; nothing to do.
 
 - **Held rounds are distributed in rounds:** 12 gauge 20 (drop 5), 7.92x57mm 15 (drop 5).
+- **No default round per load as the target.** A supplier may write one round of a load and let every gun fire it, but a gun firing its own round of a load is the target, since FireVel belongs to the barrel.
+- **A stack is not copied into every module that sells it.** A faction sees a load by supplying its own, not by duplicating another's.
 - **Distinct logical rounds of one chambering are kept as they are, not merged.** The preset says what the cartridge does fired from that gun, since FireVel legitimately depends on the barrel; group membership says what it is. The system reads chambering only from a Round.
 - **Packaging.** Its own mod; guns hooked and stacks stamped at load, no preset redefinition.
 - **AI behaviour compatibility is solvable.** Options range from less invasive tweaks to replacing a `require` cache entry before it's first populated, returning a value so it isn't reset to the base version on script reload.
@@ -99,3 +101,5 @@ A stack no hooked gun has as its own, a supplied load's, is given to no faction,
 - **Partial and empty magazines.** A held magazine stack counts only full magazines. A partial one, from a tactical reload, wouldn't stack with full ones and would be the last choice for a reload; spent magazines would go into the inventory as empty held magazines instead of falling as debris. Charging a magazine from held rounds depends on this, as does associating held rounds with every magazine of their chambering, so that one magazine and many rounds is as valid a load as many full magazines. How held rounds charge a magazine is undecided.
 - **Power cells.** Scripted recharging; spare cells are magazine stacks.
 - **Supplied loads in Void Wanderers.** Which factions sell a stack no gun has as its own, and how, is undecided: its home module's faction, any faction selling a gun that can take it, or none.
+- **Unhooked guns firing a contested round.** A turret or other unhooked gun whose magazine's round some hooked gun writes over fires whatever was last written. Whether to hook such guns for writing only, or leave them, is undecided.
+- **Generated magazines.** `Firearms.lua`'s first run happens before `UserScenes.rte` reads its folder, so INI written then could load in the same launch, and magazines could be generated instead of hand-written. Untested, and it only sees modules loaded before ours.

@@ -112,3 +112,5 @@ A key naming a preset that isn't loaded is skipped, so one data file can cover m
 
 - **Two non-owning suppliers for one magazine.** The first in load order wins, silently. Whether to report the conflict is undecided.
 - **A supplied stack for a gun that reloads round by round** without being single-load (`ShotgunReload.lua` alone): the supplier's `DropQuantity` and `StackRepresented` decide the unit, and nothing checks that against the gun consuming one count per round. Whether to check is undecided.
+- **`HeldAs` on another module's magazine.** `Support/HeldMunitions.lua` has no key for it.
+- **Load names.** Loads and chamberings are unqualified names, so two suppliers both calling theirs `AP 7.62x39mm` supply one load: their stacks merge and either's magazines serve both. Whether that is desired or needs qualifying is undecided.
