@@ -645,8 +645,14 @@ do
 			table.sort(names, function(a, b) return counts[a] > counts[b]; end);
 			roundsOfMagazine[magazineName] = { regular = names[1], tracer = names[2] };
 			local editable = editablePreset("Magazine", magazineName);
-			editable:SetStringValue("RegularRound", names[1] or "");
-			editable:SetStringValue("TracerRound", names[2] or "");
+			-- An empty string value is saved as a bare "Key = ", and the reader takes the next line as its value, so a load fails; an absent key reads as empty.
+			for i, key in ipairs({ "RegularRound", "TracerRound" }) do
+				if names[i] then
+					editable:SetStringValue(key, names[i]);
+				else
+					editable:RemoveStringValue(key);
+				end
+			end
 		end
 
 		return roundsOfMagazine[magazineName];

@@ -155,8 +155,11 @@ function Update(self)
 		end
 	end
 
-	if self:IsInGroup("SingleLoads") then
+	-- An empty string value is saved as a bare "Key = ", and the reader takes the next line as its value, so a load fails.
+	if self:IsInGroup("SingleLoads") and #tubeLoads > 0 then
 		self:SetStringValue("TubeLoads", table.concat(tubeLoads, ", "));
+	else
+		self:RemoveStringValue("TubeLoads");
 	end
 
 	-- A reload loads a clone of the next magazine, so the gun is pointed at the magazine for the stack drawn from, and fires its round. Of the same load, the next magazine may be one the gun's own script chose.
