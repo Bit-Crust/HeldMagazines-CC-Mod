@@ -11,6 +11,7 @@ function Create(self)
 	-- Keyed by Magazine: <key> or Load: <load>; the qualified magazine the gun loads for it, or false.
 	self.magazinesOfStacks = {};
 	self.tubeRounds = 0;
+	self.foreignNext = false;
 end
 
 function Update(self)
@@ -36,13 +37,15 @@ function Update(self)
 		local magazinePreset = PresetMan:GetPreset("Magazine", self:GetNextMagazineName(), self.ModuleName);
 		self.nextMagazine = magazinePreset and ToMagazine(magazinePreset);
 		self.nextMagazineName = self:GetNextMagazineName();
+		-- A magazine whose round has no load isn't ours to supply, such as the RPG-7's shovel, which its own script takes from the inventory; it is loaded as set, once.
+		self.foreignNext = not (self.nextMagazine and self.nextMagazine:StringValueExists("Load"));
 	end
 
 	if self.Magazine then
-		if self.Magazine.UniqueID ~= self.tubeMagazineID then
+		if self.Magazine.UniqueID ~= self.loadedMagazineID then
 			local loaded = PresetMan:GetPreset("Magazine", self.Magazine.PresetName, self.Magazine.ModuleName);
-			self.tubeMagazineID = self.Magazine.UniqueID;
-			self.tubeLoad = loaded and ToMagazine(loaded):StringValueExists("Load") and ToMagazine(loaded):GetStringValue("Load") or nil;
+			self.loadedMagazineID = self.Magazine.UniqueID;
+			self.loadedMagazine = loaded and ToMagazine(loaded);
 		end
 
 		self.tubeRounds = self.Magazine.RoundCount;
@@ -52,25 +55,26 @@ function Update(self)
 	end
 
 	-- ShotgunReload.lua loads every round as a fresh clone of the next magazine, so a single loader holding rounds keeps their load until it is empty.
-	local heldLoad = self:IsInGroup("SingleLoads") and self.tubeRounds > 0 and self.tubeLoad;
+	local heldLoad = self:IsInGroup("SingleLoads") and self.tubeRounds > 0 and self.loadedMagazine and self.loadedMagazine:StringValueExists("Load") and self.loadedMagazine:GetStringValue("Load");
 	local ammo;
-	local ammoMagazineName;
-	local ammoFitsNext;
+	local chosenAmmo;
+	local chosenCarried = false;
 	local carried = 0;
+	-- What the munitions menu lists, once per key in inventory order.
+	local menuStacks = {};
+	local menuStackOfKey = {};
 	-- Mass is not saved, so a loaded stack weighs as its preset until its script starts, which in an inventory only a message does.
 	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
 		local mapKey;
-		local fitsNext = false;
+		local load;
 
 		if item:StringValueExists("RepresentingMagazine") then
 			mapKey = "Magazine: " .. (item:StringValueExists("StackOf") and item:GetStringValue("StackOf") or item:GetModuleAndPresetName());
 		elseif item:StringValueExists("RepresentingLoad") or item:StringValueExists("RepresentingChambering") then
-			local load = item:StringValueExists("RepresentingLoad") and item:GetStringValue("RepresentingLoad") or item:GetStringValue("RepresentingChambering");
+			load = item:StringValueExists("RepresentingLoad") and item:GetStringValue("RepresentingLoad") or item:GetStringValue("RepresentingChambering");
 			mapKey = "Load: " .. load;
-			-- The next magazine may be one the gun's own script chose, of the same load.
-			fitsNext = self.nextMagazine ~= nil and self.nextMagazine:StringValueExists("Load") and self.nextMagazine:GetStringValue("Load") == load;
 		end
 
 		if mapKey and self.magazinesOfStacks[mapKey] == nil then
@@ -80,15 +84,21 @@ function Update(self)
 		local magazineName = mapKey and self.magazinesOfStacks[mapKey] or nil;
 
 		if magazineName then
-			fitsNext = fitsNext or (self.nextMagazine ~= nil and self.nextMagazine:GetModuleAndPresetName() == magazineName);
+			local count = item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1;
+			local candidate = { item = item, key = mapKey, magazineName = magazineName, load = load };
+			local drawable = not heldLoad or mapKey == "Load: " .. heldLoad;
+			chosenCarried = chosenCarried or mapKey == self.chosenKey;
+			ammo = ammo or drawable and candidate or nil;
+			chosenAmmo = chosenAmmo or drawable and mapKey == self.chosenKey and candidate or nil;
+			carried = carried + count;
 
-			if not ammo and (not heldLoad or mapKey == "Load: " .. heldLoad) then
-				ammo = item;
-				ammoMagazineName = magazineName;
-				ammoFitsNext = fitsNext;
+			if not menuStackOfKey[mapKey] then
+				local preset = PresetMan:GetPreset("HeldDevice", item.PresetName, item.ModuleName);
+				menuStackOfKey[mapKey] = { key = mapKey, name = item.PresetName, count = 0, slice = preset and ToHeldDevice(preset):StringValueExists("MunitionsSlice") and ToHeldDevice(preset):GetStringValue("MunitionsSlice") or "HeldMunitions.rte/Held Munitions Stack" };
+				table.insert(menuStacks, menuStackOfKey[mapKey]);
 			end
 
-			carried = carried + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
+			menuStackOfKey[mapKey].count = menuStackOfKey[mapKey].count + count;
 		end
 
 		if refreshing and item:NumberValueExists("StackRepresented") then
@@ -97,26 +107,94 @@ function Update(self)
 	end
 
 	self.refreshedInventoryOf = rootParent.UniqueID;
+	self.chosenKey = chosenCarried and self.chosenKey or nil;
+	ammo = chosenAmmo or ammo;
+	self.drawnKey = ammo and ammo.key;
 
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
-	self.Reloadable = ammo ~= nil;
+	self.Reloadable = ammo ~= nil or self.foreignNext;
 
-	-- A stack drawn from that doesn't fit the next magazine when a reload completes means the loaded magazine's stack was lost that same frame, after the engine had cloned it.
-	if ammo and ammoFitsNext and self:DoneReloading() then
-		if ammo:GetNumberValue("StackRepresented") > 1 then
-			ammo:SendMessage("change_stack", -1);
-		else
-			rootParent:RemoveInventoryItem(ammo.ModuleName, ammo.PresetName);
+	if self:DoneReloading() then
+		local loaded = self.loadedMagazine;
+
+		-- A stack drawn from that isn't the loaded magazine's means that magazine's stack was lost in the very frame the engine cloned it, or that the magazine wasn't ours.
+		if ammo and loaded and (loaded:GetModuleAndPresetName() == ammo.magazineName or ammo.load and loaded:GetStringValue("Load") == ammo.load) then
+			if ammo.item:GetNumberValue("StackRepresented") > 1 then
+				ammo.item:SendMessage("change_stack", -1);
+			else
+				rootParent:RemoveInventoryItem(ammo.item.ModuleName, ammo.item.PresetName);
+			end
+
+			carried = carried - 1;
 		end
 
-		carried = carried - 1;
+		self.foreignNext = false;
 	end
 
-	-- A reload loads a clone of the next magazine, so the gun is pointed at the magazine for the stack drawn from, and fires its round.
-	if ammo and not ammoFitsNext then
-		self:SetNextMagazineName(ammoMagazineName);
-		self.nextMagazine = ToMagazine(PresetMan:GetPreset("Magazine", ammoMagazineName, self.ModuleName));
+	-- A reload loads a clone of the next magazine, so the gun is pointed at the magazine for the stack drawn from, and fires its round. Of the same load, the next magazine may be one the gun's own script chose.
+	if ammo and not self.foreignNext and not (self.nextMagazine and (self.nextMagazine:GetModuleAndPresetName() == ammo.magazineName or ammo.load and self.nextMagazine:GetStringValue("Load") == ammo.load)) then
+		self:SetNextMagazineName(ammo.magazineName);
+		self.nextMagazine = ToMagazine(PresetMan:GetPreset("Magazine", ammo.magazineName, self.ModuleName));
 		self.nextMagazineName = self.nextMagazine.PresetName;
+	end
+
+	local pieMenu = rootParent.PieMenu;
+	local menuSlice;
+
+	-- Kept from here rather than WhilePieMenuOpen, whose listener is registered as the gun is attached, and only if its scripts have loaded by then.
+	if pieMenu:IsEnabled() then
+		for slice in pieMenu.PieSlices do
+			if slice.PresetName == "Held Munitions Menu" and slice.OriginalSource and ToMovableObject(slice.OriginalSource).UniqueID == self.UniqueID then
+				menuSlice = slice;
+			end
+		end
+	end
+
+	-- A gun held when its holder was made, or loaded, is attached without OnAttach.
+	if pieMenu:IsEnabled() and not menuSlice then
+		pieMenu:AddPieSlice(CreatePieSlice("Held Munitions Menu", "HeldMunitions.rte"), self);
+	elseif menuSlice then
+		local subPieMenu = menuSlice.SubPieMenu;
+		local slices = {};
+		local sliceCount = 0;
+
+		for slice in subPieMenu.PieSlices do
+			if slice.PresetName:find("^Held Munitions: ") then
+				slices[slice.PresetName] = slice;
+				sliceCount = sliceCount + 1;
+			end
+		end
+
+		local listed = sliceCount == #menuStacks;
+
+		for _, stack in ipairs(menuStacks) do
+			listed = listed and slices["Held Munitions: " .. stack.key] ~= nil;
+		end
+
+		-- Removing a slice doesn't unhover it, so slices are replaced only when the stacks listed change.
+		if not listed then
+			for presetName in pairs(slices) do
+				subPieMenu:RemovePieSlicesByPresetName(presetName);
+			end
+
+			slices = {};
+
+			for _, stack in ipairs(menuStacks) do
+				local slice = CreatePieSlice(stack.slice) or CreatePieSlice("Held Munitions Stack", "HeldMunitions.rte");
+				slice.PresetName = "Held Munitions: " .. stack.key;
+				subPieMenu:AddPieSlice(slice, self);
+			end
+
+			for slice in subPieMenu.PieSlices do
+				slices[slice.PresetName] = slice;
+			end
+		end
+
+		for _, stack in ipairs(menuStacks) do
+			local slice = slices["Held Munitions: " .. stack.key];
+			slice.Description = stack.name .. " (" .. stack.count .. ")";
+			slice.Enabled = stack.key ~= (self.chosenKey or self.drawnKey);
+		end
 	end
 
 	if rootParent.EquippedItem and rootParent.EquippedItem.UniqueID == self.UniqueID and rootParent.HUDVisible and rootParent:IsPlayerControlled() and not (rootParent.Jetpack and rootParent.Jetpack:IsEmitting()) then
@@ -127,5 +205,19 @@ function Update(self)
 		PrimitiveMan:DrawBitmapPrimitive(controller.Player, drawPosition, self.stackIcon, 0, 0, true, true);
 		drawPosition = drawPosition + Vector(1 + distanceBetweenIconAndText, -self.stackIcon:GetSpriteHeight() * 0.5);
 		PrimitiveMan:DrawTextPrimitive(controller.Player, drawPosition, tostring(carried), true, 0);
+	end
+end
+
+function OnAttach(self, newParent)
+	local rootParent = self:GetRootParent();
+
+	if IsAHuman(rootParent) and MovableMan:IsActor(rootParent) then
+		ToAHuman(rootParent).PieMenu:AddPieSlice(CreatePieSlice("Held Munitions Menu", "HeldMunitions.rte"), self);
+	end
+end
+
+function OnMessage(self, message, context)
+	if message == "choose_stack" and type(context) == "string" then
+		self.chosenKey = context;
 	end
 end

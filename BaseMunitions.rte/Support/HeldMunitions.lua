@@ -95,7 +95,7 @@ return {
 		["Browncoats.rte/Round PY-7"] = "Browncoat PY-7",
 		["Browncoats.rte/Round FT-200"] = "Browncoat flamer fuel",
 		["Browncoats.rte/Tracer FT-200"] = "Browncoat flamer fuel",
-		-- One chambering for both: the Magmaul's pie menu switches its next magazine between them, and a held round must load either.
+		-- One chambering, two loads: fuel is the Magmaul's own, fire is the other.
 		["Browncoats.rte/Round GL-1 Fuel"] = "Magmaul canister",
 		["Browncoats.rte/Round GL-1 Fire"] = "Magmaul canister",
 		["Browncoats.rte/Round Browncoat Rocket Launcher"] = "Browncoat Flash rocket",
@@ -106,6 +106,15 @@ return {
 		["Uzira.rte/Round Uzira Musket"] = "Musket ball",
 		["Uzira.rte/Round Crossbow"] = "Crossbow bolt",
 		["Uzira.rte/Round Uzira Boomstick"] = "Boomstick bomb",
+	},
+	loads = {
+		["Browncoats.rte/Round GL-1 Fire"] = "Magmaul fire canister",
+	},
+	tailoredMagazines = {
+		["Browncoats.rte/Magazine GL-1 Fire"] = "Browncoats.rte/GL-01 Magmaul",
+	},
+	replacedScripts = {
+		["Browncoats.rte/GL-01 Magmaul"] = { ["Browncoats.rte/Devices/Weapons/Magmaul/Magmaul.lua"] = "BaseMunitions.rte/Scripts/Magmaul.lua" },
 	},
 	feedPatterns = {
 		-- OldStockReplacer swaps a gun for its Old Stock counterpart, which fires the same round, so the two take each other's magazines.

@@ -80,9 +80,9 @@ The full inventory menu is unwieldy in combat, so a held gun gets a munitions sl
 
 - **Contents.** One slice per stack the gun can take, in inventory order, from its `Load:` and `Magazine:` maps, so a gun taking both cartridges and moon clips lists both. Picking one sets the stack the next reload draws from. The engine's own reload slice sits inside it too and reloads by the inventory-order rule, so a plain menu reload is the munitions slice and then reload, while choosing a load is one flick in the same sub-menu.
 - **Why it works.** A sub-menu's activated slice is reported as the whole menu's command (`PieMenu.cpp:304`), so a `Reload` slice inside a sub-menu still reloads. `SubPieMenu` is settable from Lua, and slices can be created from presets and added or removed while the menu opens; the Coalition Grenade Launcher and the Constructor already open sub-menus.
-- **Reload doubles as pickup.** `AHuman::WhilePieMenuOpenListener` turns every top-level `Reload` slice into `Pickup` while an item is in reach (`AHuman.cpp:2785-2789`), so the munitions slice is its own untyped slice carrying the sub-menu, and the top-level engine slice stays for pickup only, or is enabled only while something is in reach.
+- **Reload doubles as pickup.** `AHuman::WhilePieMenuOpenListener` turns every top-level `Reload` slice into `Pickup` while an item is in reach (`AHuman.cpp:2785-2789`), so the munitions slice is its own untyped slice carrying the sub-menu. The top-level engine slice stays as it is: the `AHuman` re-enables it, and listeners run in no fixed order, so a gun can't disable it after.
 - **Icons.** `PieSlice` has no Lua setter for `Icon`, so icons come from INI presets. A stack's slice gets a generic icon with the stack's name as its `Description`, the hover label; a supplied stack may name a slice preset of its own with a real icon, an optional value in the contract.
-- **Base selectors.** The Magmaul, Coalition Missile Launcher and RPG-7 choose between rounds of one chambering from their pie menu: loads, chosen by hand. Their slices are disabled, replacing the gun's script with a modified one if need be, and their rounds become loads chosen in the munitions menu.
+- **Base selectors.** The Magmaul chooses between fuel and fire from its pie menu: loads, chosen by hand. Its script is replaced with one without the slices, and fire becomes a load chosen in the munitions menu. The RPG-7's slice loads a carried Shovel, not a load, and is kept; the Coalition Missile Launcher's functions are attached to no slice.
 - **Single loaders.** Before step 7 a choice only queues a switch, held as step 5 holds it. With step 7, a choice sets the load of the next shell into the tube.
 - **The AI** never opens the pie menu and keeps the inventory-order rule.
 - **Charging a dry magazine** from held rounds, an auto shotgun's for instance, waits on partial and empty magazines (`STATUS.md`, Open). A stamped stack's attachment is a real `Magazine` copy with a settable `RoundCount`; a supplied stack's is a plain `Attachable`.
@@ -102,7 +102,7 @@ Each step is checked by launching the game and having a throwaway script, read b
 3. **Done.** Supplied loads: the gap report, `ForFirearm`, `HeldAs` and the templates in `SUPPORT.md`, and adopting a supplied stack no gun has as its own, in its home module, which the plan had missed: before, only a gun's own stack was adopted.
 4. **Done.** Example module: `ExampleMunitions.rte`, the module above, with placeholder sprites. Its AP round only differs by name.
 5. **Done.** Load switching, landed with step 2: a single loader holds its current load until the tube is empty. Tested with step 4's incendiary shells.
-6. **Munitions menu.** The sub-menu, the pickup slice, the slice contract value, and the base selectors turned into loads.
+6. **Done.** Munitions menu: the sub-menu, `MunitionsSlice`, the Magmaul's loads, and foreign magazines for the RPG-7's shovel. Kept from the gun's `Update`, as a gun's `WhilePieMenuOpen` listener isn't registered unless its scripts loaded before it was attached.
 7. **Retyping rounds at fire time.** Last, because it is dirty and its effect on stability is unknown. Described below.
 
 ## Retyping rounds at fire time
@@ -128,6 +128,6 @@ Just before a gun fires, its script copies the gun's tailored round for its load
 
 ## Open
 
-- **Tagging another module's rounds and magazines.** `ForFirearm` and `HeldAs` on a supplier's own presets need nothing new. A load for another module's rounds would go in `Support/HeldMunitions.lua` as a `loads` table beside `chamberings`.
+- **Tagging another module's rounds and magazines.** `loads` and `tailoredMagazines` in `Support/HeldMunitions.lua` cover a round's load and a magazine's `ForFirearm`; a magazine's `HeldAs` on another module's preset has no key yet.
 - **Load names.** Loads and chamberings are unqualified names, so two suppliers both calling theirs `AP 7.62x39mm` are one load: their stacks merge and either's magazines serve both. Whether that is desired or needs qualifying is undecided.
 - **Generated magazines.** `Firearms.lua`'s first run happens before `UserScenes.rte` reads its folder, so INI written then could load in the same launch, and tailored magazines could be generated instead of hand-written. Untested, and it only sees modules loaded before ours.

@@ -31,6 +31,7 @@ On a supplied stack, a `HeldDevice` in any module:
 - `RepresentingMagazine` (StringValue): the magazine's module and preset name, `Module.rte/Magazine Preset`. A held round has `RepresentingLoad` instead: the load, unqualified. `RepresentingChambering`, the chambering, is still read as its standard load.
 - `MissionCritical = 1`, `RandomWeight = 0`, and no buy menu group.
 - Optional: `StackRepresented`, `DropQuantity`, `MassPerStack`, `StackOf`. Without them: 1, 1, `Mass / StackRepresented`, and, for a copy in another module, its original's module and preset name, so copies merge.
+- Optional: `MunitionsSlice` (StringValue): the module and preset name of a `PieSlice` to list the stack with in the munitions menu, for its own icon; its `PresetName`, `Description` and function are replaced. Without it, `HeldMunitions.rte/Held Munitions Stack`.
 - No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `BaseMunitions.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden.
 - Not in the group `Stamped`, and no `SuppliedBy`: these mark the stacks we make.
 
@@ -99,8 +100,13 @@ return {
 	feedPatterns = { ["Base.rte/Magazine Old Stock SMG"] = "Old Stock SMG" },
 	acceptedFeedPatterns = { ["Coalition.rte/Auto Pistol"] = { "Coalition Pistol" } },
 	singleLoaders = { ["Ronin.rte/M79"] = true },
+	loads = { ["Browncoats.rte/Round GL-1 Fire"] = "Magmaul fire canister" },
+	tailoredMagazines = { ["Browncoats.rte/Magazine GL-1 Fire"] = "Browncoats.rte/GL-01 Magmaul" },
+	replacedScripts = { ["Browncoats.rte/GL-01 Magmaul"] = { ["Browncoats.rte/Devices/Weapons/Magmaul/Magmaul.lua"] = "BaseMunitions.rte/Scripts/Magmaul.lua" } },
 };
 ```
+
+`loads` is a round's `Load` group, `tailoredMagazines` a magazine's `ForFirearm`. `replacedScripts` disables a gun's script for another, for a gun whose own script chooses its magazine, from its pie menu say, which the munitions menu does instead.
 
 A key naming a preset that isn't loaded is skipped, so one data file can cover mods that may be absent. Supplying a stack for another module's magazine needs no data: the stack's qualified `RepresentingMagazine` already says which.
 

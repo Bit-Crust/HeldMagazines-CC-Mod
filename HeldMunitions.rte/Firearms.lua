@@ -81,18 +81,48 @@ do
 		if LuaMan:FileExists(dataPath) then
 			local data = dofile(dataPath);
 
-			if data.chamberings then
+			if data.chamberings or data.loads then
 				-- A Round isn't a MovableObject, so it can't hold custom values or be found by FindObjectByUniqueID; it is marked by group, reached as nonconst through GetAllEntitiesOfGroup.
 				for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
-					local chambering = data.chamberings[round:GetModuleAndPresetName()];
+					local chambering = data.chamberings and data.chamberings[round:GetModuleAndPresetName()];
+					local load = data.loads and data.loads[round:GetModuleAndPresetName()];
 					local chambered = false;
+					local loaded = false;
 
 					for group in round.Groups do
 						chambered = chambered or group:find("^Chambering: ") ~= nil;
+						loaded = loaded or group:find("^Load: ") ~= nil;
 					end
 
 					if chambering and not chambered then
 						round:AddToGroup("Chambering: " .. chambering);
+					end
+
+					if load and not loaded then
+						round:AddToGroup("Load: " .. load);
+					end
+				end
+			end
+
+			for moduleAndPresetName, firearmName in pairs(data.tailoredMagazines or {}) do
+				local magazine = editablePreset("Magazine", moduleAndPresetName);
+
+				if magazine and not magazine:StringValueExists("ForFirearm") then
+					magazine:SetStringValue("ForFirearm", firearmName);
+				end
+			end
+
+			-- A gun's own script choosing its magazine, from its pie menu say, is replaced with one that leaves that to us. Clones keep a script disabled.
+			for moduleAndPresetName, replacements in pairs(data.replacedScripts or {}) do
+				local firearm = editablePreset("HDFirearm", moduleAndPresetName);
+
+				for scriptPath, replacementPath in pairs(firearm and replacements or {}) do
+					scriptPath = PresetMan:GetFullModulePath(scriptPath);
+					replacementPath = PresetMan:GetFullModulePath(replacementPath);
+
+					if firearm:HasScript(scriptPath) and not firearm:HasScript(replacementPath) then
+						firearm:DisableScript(scriptPath);
+						firearm:AddScript(replacementPath);
 					end
 				end
 			end
