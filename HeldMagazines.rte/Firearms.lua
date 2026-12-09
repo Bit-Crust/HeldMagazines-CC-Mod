@@ -76,7 +76,6 @@ do
 
 	for _, stack in ipairs(stacks) do
 		if stack.handMadeStack then
-			-- One original is added to every module needing it, and the copies merge as one.
 			stack.handMadeStack:SetStringValue("StackOf", "HeldMagazines.rte/" .. stack.handMadeStack.PresetName);
 			-- Only Tools are listed in the buy menu, so the original here stays out of it.
 			stack.handMadeStack:AddToGroup("Tools");
