@@ -59,10 +59,6 @@ return {
 
 A key naming a preset that isn't loaded is skipped, so one data file can cover mods that may be absent. Supplying a stack for another module's magazine needs no data: the stack's qualified `RepresentingMagazine` already says which.
 
-## Remaining
-
-- **Fill-out.** Data and supplied stacks, with a sprite and `IconFile` each, for the other Base modules, in `BaseMunitions.rte`. The placeholder icon of stamped stacks then only remains on modded guns nobody supplied for.
-
 ## Open
 
 - **Two non-owning suppliers for one magazine.** The first in load order wins, silently. Whether to report the conflict is undecided.
