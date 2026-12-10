@@ -76,8 +76,8 @@ function Update(self)
 
 	local ammo;
 	local chosenAmmo;
-	local chosenCarried = false;
 	local carried = 0;
+	local index = 0;
 	-- What the munitions menu lists, once per key in inventory order.
 	local menuStacks = {};
 	local menuStackOfKey = {};
@@ -103,8 +103,7 @@ function Update(self)
 
 		if magazineName then
 			local count = item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1;
-			local candidate = { item = item, key = mapKey, magazineName = magazineName, load = load };
-			chosenCarried = chosenCarried or mapKey == self.chosenKey;
+			local candidate = { item = item, key = mapKey, magazineName = magazineName, load = load, index = index };
 			ammo = ammo or candidate;
 			chosenAmmo = chosenAmmo or mapKey == self.chosenKey and candidate or nil;
 			carried = carried + count;
@@ -121,11 +120,30 @@ function Update(self)
 		if refreshing and item:NumberValueExists("StackRepresented") then
 			item:SendMessage("change_stack", 0);
 		end
+
+		index = index + 1;
 	end
 
 	self.refreshedInventoryOf = rootParent.UniqueID;
-	self.chosenKey = chosenCarried and self.chosenKey or nil;
-	ammo = chosenAmmo or ammo;
+	self.chosenKey = nil;
+
+	if chosenAmmo and chosenAmmo ~= ammo then
+		-- Nothing bound inserts into the inventory, so everything from the first munition on is taken out and put back with the chosen one first.
+		local items = {};
+
+		while rootParent.InventorySize > ammo.index do
+			table.insert(items, rootParent:RemoveInventoryItemAtIndex(ammo.index));
+		end
+
+		table.insert(items, 1, table.remove(items, chosenAmmo.index - ammo.index + 1));
+
+		for _, item in ipairs(items) do
+			rootParent:AddInventoryItem(item);
+		end
+
+		ammo = chosenAmmo;
+	end
+
 	self.drawnKey = ammo and ammo.key;
 
 	-- Unsetting Reloadable also cancels a reload in progress, so ammo lost mid-reload is not loaded for free.
@@ -238,14 +256,22 @@ function Update(self)
 			end
 		end
 
-		local listed = sliceCount == #menuStacks;
+		local keys = {};
+
+		for _, stack in ipairs(menuStacks) do
+			table.insert(keys, stack.key);
+		end
+
+		local listed = sliceCount == #menuStacks and table.concat(keys, "\n") == self.listedKeys;
 
 		for _, stack in ipairs(menuStacks) do
 			listed = listed and slices["Held Munitions: " .. stack.key] ~= nil;
 		end
 
-		-- Removing a slice doesn't unhover it, so slices are replaced only when the stacks listed change.
+		-- Removing a slice doesn't unhover it, so slices are replaced only when the stacks listed or their order change.
 		if not listed then
+			self.listedKeys = table.concat(keys, "\n");
+
 			for presetName in pairs(slices) do
 				subPieMenu:RemovePieSlicesByPresetName(presetName);
 			end
@@ -266,7 +292,7 @@ function Update(self)
 		for _, stack in ipairs(menuStacks) do
 			local slice = slices["Held Munitions: " .. stack.key];
 			slice.Description = stack.name .. " (" .. stack.count .. ")";
-			slice.Enabled = stack.key ~= (self.chosenKey or self.drawnKey);
+			slice.Enabled = stack.key ~= self.drawnKey;
 		end
 	end
 

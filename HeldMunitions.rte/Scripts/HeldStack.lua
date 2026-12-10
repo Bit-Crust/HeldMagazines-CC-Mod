@@ -43,11 +43,15 @@ function Update(self)
 
 	local stack = self.stack;
 	local merged = {};
+	-- Nothing tells an item it has entered an inventory, so a stack clumps once each time it is drawn, with the run of its key just after it.
+	local clumping = not self.clumped;
 	-- Mass is not saved, so a loaded stack weighs as its preset until its script starts, which in an inventory only a message does.
 	local refreshing = self.refreshedInventoryOf ~= rootParent.UniqueID;
 
 	for item in rootParent.Inventory do
-		if (item:StringValueExists("StackOf") and item:GetStringValue("StackOf") or item:GetModuleAndPresetName()) == self.stackKey then
+		clumping = clumping and (item:StringValueExists("StackOf") and item:GetStringValue("StackOf") or item:GetModuleAndPresetName()) == self.stackKey;
+
+		if clumping then
 			stack = stack + (item:NumberValueExists("StackRepresented") and item:GetNumberValue("StackRepresented") or 1);
 			table.insert(merged, { item.ModuleName, item.PresetName });
 		elseif refreshing and item:NumberValueExists("StackRepresented") then
@@ -55,9 +59,11 @@ function Update(self)
 		end
 	end
 
+	self.clumped = true;
 	self.refreshedInventoryOf = rootParent.UniqueID;
 
 	if #merged > 0 then
+		-- The run is at the front, so the first item of each name is the one meant.
 		for _, names in ipairs(merged) do
 			rootParent:RemoveInventoryItem(names[1], names[2]);
 		end
@@ -95,6 +101,8 @@ function OnMessage(self, message, context)
 end
 
 function OnDetach(self, oldParent)
+	self.clumped = false;
+
 	for attachable in self.Attachables do
 		attachable.GetsHitByMOs = true;
 	end
