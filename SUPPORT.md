@@ -47,28 +47,28 @@ On a magazine, all optional:
 - `ForFirearm` (StringValue): the gun's module and preset name, for a magazine tailored to one gun. Its rounds are what that gun fires of their load, from whichever magazine; and the gun loads it for the stack its `HeldAs` names.
 - `HeldAs` (StringValue): the key of the held magazine stack it is loaded for, the stack's `StackOf` or else its module and preset name. Without it, a magazine is held as the stack whose `RepresentingMagazine` names it.
 
-On a round: the group `Chambering: X`, and `Load: Y` for a load other than its chambering's standard one.
+On a round: the group `Chambering: X`, and `Load: Y` for a load other than its chambering's standard one; `ForFirearm: Z`, a gun's module and preset name, for a round tailored to one gun, which that gun fires of the round's load from whichever magazine.
 
 All of these are custom values and groups, which do nothing without us. A yes-or-no fact is a group, a value is a StringValue, several values are one comma-separated StringValue, and a round, which can't hold custom values, has groups of the form `Name: value`. A group written in INI is listed in its module's groups in the editor's object picker; one we add from Lua isn't, since registering a group has no Lua binding.
 
 ## Supplying a load
 
-A load other than a chambering's standard one, incendiary 12 gauge say, is a round with `Load: Incendiary 12 gauge`, a stack, and a magazine holding the round. `ExampleMunitions.rte` is a worked example.
+A load other than a chambering's standard one, incendiary 12 gauge say, is a round with `Load: Incendiary 12 gauge` and a stack, and for a held magazine, the magazine. `ExampleMunitions.rte` is a worked example.
 
-- **Held rounds.** A stack with `RepresentingLoad`, and a magazine holding the load's round, any copy, through which the round is found. Every single-load gun of the chambering then takes the load into its own tube, its round written over as it fires. A gun that should fire the load differently, with its own FireVel say, gets a magazine tailored to it with `ForFirearm`, holding its own copy of the round.
+- **Held rounds.** A stack with `RepresentingLoad`. Every single-load gun of the chambering then takes the load into its own tube, its round written over as it fires with the load's first round in load order. A gun that should fire the load differently, with its own FireVel say, gets its own copy of the round, tailored to it with `ForFirearm: Z`.
 
 ```ini
 AddAmmo = Round
-	CopyOf = Browncoats.rte/Round Browncoat SG-10
+	CopyOf = Browncoats.rte/Tracer Browncoat SG-10
 	PresetName = Round Incendiary 12 Gauge
 	AddToGroup = Chambering: 12 gauge
 	AddToGroup = Load: Incendiary 12 gauge
 
-AddAmmo = Magazine
-	CopyOf = Ronin.rte/Magazine Ronin SPAS 12
-	PresetName = Magazine Incendiary 12 Gauge
-	RegularRound = Round
-		CopyOf = Round Incendiary 12 Gauge
+AddAmmo = Round
+	CopyOf = Round Incendiary 12 Gauge
+	PresetName = Round Incendiary 12 Gauge Model 590
+	AddToGroup = ForFirearm: Ronin.rte/Model 590
+	FireVelocity = 20
 ```
 
 - **Held magazines.** A stack with `RepresentingMagazine` naming a magazine of the load, with its own `FeedPattern`. Every gun accepting that pattern fires it as it is, unless it has a round of that load of its own; a gun that should fire it differently gets a magazine tailored to it with `ForFirearm`, holding its own round. Set `TracerRound` too, or a copied magazine keeps firing its original tracers.
@@ -100,11 +100,12 @@ return {
 	singleLoaders = { ["Ronin.rte/M79"] = true },
 	loads = { ["Browncoats.rte/Round GL-1 Fire"] = "Magmaul fire canister" },
 	tailoredMagazines = { ["Browncoats.rte/Magazine GL-1 Fire"] = "Browncoats.rte/GL-01 Magmaul" },
+	tailoredRounds = { ["Browncoats.rte/Round GL-1 Fire"] = "Browncoats.rte/GL-01 Magmaul" },
 	replacedScripts = { ["Browncoats.rte/GL-01 Magmaul"] = { ["Browncoats.rte/Devices/Weapons/Magmaul/Magmaul.lua"] = "BaseMunitions.rte/Scripts/Magmaul.lua" } },
 };
 ```
 
-`loads` is a round's `Load` group, `tailoredMagazines` a magazine's `ForFirearm`. `replacedScripts` disables a gun's script for another, for a gun whose own script chooses its magazine, from its pie menu say, which the munitions menu does instead.
+`loads` is a round's `Load` group, `tailoredMagazines` a magazine's `ForFirearm`, `tailoredRounds` a round's `ForFirearm` group. `replacedScripts` disables a gun's script for another, for a gun whose own script chooses its magazine, from its pie menu say, which the munitions menu does instead.
 
 A key naming a preset that isn't loaded is skipped, so one data file can cover mods that may be absent. Supplying a stack for another module's magazine needs no data: the stack's qualified `RepresentingMagazine` already says which.
 

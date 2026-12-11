@@ -103,17 +103,20 @@ do
 		if LuaMan:FileExists(dataPath) then
 			local data = dofile(dataPath);
 
-			if data.chamberings or data.loads then
+			if data.chamberings or data.loads or data.tailoredRounds then
 				-- A Round isn't a MovableObject, so it can't hold custom values or be found by FindObjectByUniqueID; it is marked by group, reached as nonconst through GetAllEntitiesOfGroup.
 				for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
 					local chambering = data.chamberings and data.chamberings[round:GetModuleAndPresetName()];
 					local load = data.loads and data.loads[round:GetModuleAndPresetName()];
+					local firearmName = data.tailoredRounds and data.tailoredRounds[round:GetModuleAndPresetName()];
 					local chambered = false;
 					local loaded = false;
+					local tailored = false;
 
 					for group in round.Groups do
 						chambered = chambered or group:find("^Chambering: ") ~= nil;
 						loaded = loaded or group:find("^Load: ") ~= nil;
+						tailored = tailored or group:find("^ForFirearm: ") ~= nil;
 					end
 
 					if chambering and not chambered then
@@ -122,6 +125,10 @@ do
 
 					if load and not loaded then
 						round:AddToGroup("Load: " .. load);
+					end
+
+					if firearmName and not tailored then
+						round:AddToGroup("ForFirearm: " .. firearmName);
 					end
 				end
 			end
@@ -194,12 +201,33 @@ do
 	local chamberingOfSuppliedLoad = {};
 	local chamberingOfLoad = {};
 	local loadsOfChambering = {};
+	-- What a gun fires of a load it has no round of its own for: a round tailored to it, else the load's first in load order.
+	local firstRoundOfLoad = {};
+	local tailoredRounds = {};
 
 	for round in PresetMan:GetAllEntitiesOfGroup("All", "Round") do
 		local load, chambering;
 
 		if not (round:IsInGroup("WorkingCopy") or round:IsInGroup("RetypeSource")) then
 			load, chambering = loadOf(round);
+		end
+
+		local tailored = false;
+
+		if load then
+			for group in round.Groups do
+				local firearmName = group:match("^ForFirearm: (.*)$");
+
+				if firearmName then
+					tailored = true;
+					tailoredRounds[firearmName] = tailoredRounds[firearmName] or {};
+					tailoredRounds[firearmName][load] = tailoredRounds[firearmName][load] or round:GetModuleAndPresetName();
+				end
+			end
+		end
+
+		if load and not tailored and (not firstRoundOfLoad[load] or round.ModuleID < PresetMan:GetModuleID(firstRoundOfLoad[load]:match("^(.-)/"))) then
+			firstRoundOfLoad[load] = round:GetModuleAndPresetName();
 		end
 
 		if load and (not homeModuleOfLoad[load] or round.ModuleID < homeModuleOfLoad[load]) then
@@ -218,7 +246,6 @@ do
 	end
 
 	local loadOfMagazine = {};
-	local firstMagazineOfLoad = {};
 
 	-- Ours, rewritten every run: what a magazine's round is, read by guns at runtime without reading groups.
 	for module in PresetMan.Modules do
@@ -228,7 +255,6 @@ do
 			if load then
 				ToMagazine(MovableMan:FindObjectByUniqueID(ToMagazine(entity).UniqueID)):SetStringValue("Load", load);
 				loadOfMagazine[ToMagazine(entity):GetModuleAndPresetName()] = load;
-				firstMagazineOfLoad[load] = firstMagazineOfLoad[load] or ToMagazine(entity):GetModuleAndPresetName();
 			end
 		end
 	end
@@ -601,14 +627,23 @@ do
 			firearm:SetStringValue(key, magazineName);
 			firedLoads[load or ""] = true;
 
-			-- What the gun fires of a load: a round tailored to it, else its own, else, from a magazine, that magazine's, else the load's first.
-			local sourceMagazineName = load == ownLoad and load and ownMagazineName or not key:find("^Load: ") and magazineName or firstMagazineOfLoad[load] or magazineName;
+			-- What the gun fires of a load: a round or magazine tailored to it, else its own magazine's, else, from a magazine, that magazine's, else the load's first round.
+			local sourceMagazineName = load == ownLoad and load and ownMagazineName or not key:find("^Load: ") and magazineName;
+			local sourceRoundName = not sourceMagazineName and firstRoundOfLoad[load];
 
 			for _, tailored in ipairs(tailoredMagazines[firearmName] or {}) do
-				sourceMagazineName = load and tailored.load == load and tailored.name or sourceMagazineName;
+				if load and tailored.load == load then
+					sourceMagazineName = tailored.name;
+					sourceRoundName = nil;
+				end
 			end
 
-			table.insert(retypes, { firearm = firearm, key = "Retype: " .. magazineName .. " | " .. (load or ""), magazineName = magazineName, sourceMagazineName = sourceMagazineName });
+			if load and tailoredRounds[firearmName] and tailoredRounds[firearmName][load] then
+				sourceMagazineName = nil;
+				sourceRoundName = tailoredRounds[firearmName][load];
+			end
+
+			table.insert(retypes, { firearm = firearm, key = "Retype: " .. magazineName .. " | " .. (load or "") .. " | ", magazineName = magazineName, sourceMagazineName = sourceMagazineName or not sourceRoundName and magazineName, sourceRoundName = sourceRoundName });
 		end
 
 		for load, loadChambering in pairs(reporting and chambering and chamberingOfSuppliedLoad or {}) do
@@ -644,15 +679,6 @@ do
 
 			table.sort(names, function(a, b) return counts[a] > counts[b]; end);
 			roundsOfMagazine[magazineName] = { regular = names[1], tracer = names[2] };
-			local editable = editablePreset("Magazine", magazineName);
-			-- An empty string value is saved as a bare "Key = ", and the reader takes the next line as its value, so a load fails; an absent key reads as empty.
-			for i, key in ipairs({ "RegularRound", "TracerRound" }) do
-				if names[i] then
-					editable:SetStringValue(key, names[i]);
-				else
-					editable:RemoveStringValue(key);
-				end
-			end
 		end
 
 		return roundsOfMagazine[magazineName];
@@ -663,7 +689,7 @@ do
 
 	for _, retype in ipairs(retypes) do
 		local rounds = roundsOf(retype.magazineName);
-		local sourceRounds = roundsOf(retype.sourceMagazineName);
+		local sourceRounds = retype.sourceRoundName and { regular = retype.sourceRoundName } or roundsOf(retype.sourceMagazineName);
 		retype.targets = { { target = rounds.regular, source = sourceRounds.regular }, { target = rounds.tracer, source = sourceRounds.tracer or sourceRounds.regular } };
 
 		for _, pair in ipairs(retype.targets) do
@@ -697,10 +723,12 @@ do
 			end
 		end
 
-		if written then
-			retype.firearm:SetStringValue(retype.key, retype.sourceMagazineName);
-		elseif retype.firearm:StringValueExists(retype.key) then
-			retype.firearm:RemoveStringValue(retype.key);
+		for _, pair in ipairs(retype.targets) do
+			if pair.target and written and pair.source then
+				retype.firearm:SetStringValue(retype.key .. pair.target, pair.source);
+			elseif pair.target and retype.firearm:StringValueExists(retype.key .. pair.target) then
+				retype.firearm:RemoveStringValue(retype.key .. pair.target);
+			end
 		end
 	end
 

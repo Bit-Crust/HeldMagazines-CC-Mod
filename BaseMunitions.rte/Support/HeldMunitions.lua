@@ -110,9 +110,6 @@ return {
 	loads = {
 		["Browncoats.rte/Round GL-1 Fire"] = "Magmaul fire canister",
 	},
-	tailoredMagazines = {
-		["Browncoats.rte/Magazine GL-1 Fire"] = "Browncoats.rte/GL-01 Magmaul",
-	},
 	replacedScripts = {
 		["Browncoats.rte/GL-01 Magmaul"] = { ["Browncoats.rte/Devices/Weapons/Magmaul/Magmaul.lua"] = "BaseMunitions.rte/Scripts/Magmaul.lua" },
 	},

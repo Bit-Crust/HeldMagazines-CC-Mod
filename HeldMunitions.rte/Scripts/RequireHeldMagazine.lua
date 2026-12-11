@@ -200,15 +200,11 @@ function Update(self)
 	-- No Round can be changed from Lua, but its preset can be cloned over by AddPreset, in place, so every magazine pointing to it fires the copy. This Update runs inside the gun's own, before it fires, and the clone it fires is made then.
 	if self.Magazine and self.Magazine.RoundCount ~= 0 and self:IsActivated() and loaded then
 		local load = self:IsInGroup("SingleLoads") and tubeLoads[#tubeLoads] or loaded:GetStringValue("Load");
-		local key = "Retype: " .. loaded:GetModuleAndPresetName() .. " | " .. load;
-		local sourceMagazine = self.firearmPreset:StringValueExists(key) and PresetMan:GetPreset("Magazine", self.firearmPreset:GetStringValue(key), self.ModuleName);
-		local target = sourceMagazine and self.Magazine.NextRound;
+		local target = self.Magazine.NextRound;
+		local key = target and "Retype: " .. loaded:GetModuleAndPresetName() .. " | " .. load .. " | " .. target:GetModuleAndPresetName();
 
-		if target then
-			local targetName = target:GetModuleAndPresetName();
-			local roundName = ToMagazine(sourceMagazine):GetStringValue(loaded:GetStringValue("TracerRound") == targetName and "TracerRound" or "RegularRound");
-			roundName = roundName ~= "" and roundName or ToMagazine(sourceMagazine):GetStringValue("RegularRound");
-			local roundModuleName, roundPresetName = roundName:match("^(.-)/(.*)$");
+		if key and self.firearmPreset:StringValueExists(key) then
+			local roundModuleName, roundPresetName = self.firearmPreset:GetStringValue(key):match("^(.-)/(.*)$");
 
 			if not self.sourceRounds[target.ModuleID] then
 				self.sourceRounds[target.ModuleID] = {};
