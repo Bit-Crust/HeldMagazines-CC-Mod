@@ -10,7 +10,7 @@ function Create(self)
 	self.stackIconAngle = self.isThrownDevice and math.pi or 0;
 	self.maxThrowVel = self.isThrownDevice and self.MaxThrowVel or nil;
 
-	-- Pickup finds only what gets hit by MOs, and the stack's own sprite is empty, so its attachments must be hittable while loose.
+	-- Pickup finds only what gets hit by MOs, and a stamped stack's own sprite is empty, so its attachments must be hittable while loose.
 	for attachable in self.Attachables do
 		attachable.GetsHitByMOs = self:GetParent() == nil;
 	end

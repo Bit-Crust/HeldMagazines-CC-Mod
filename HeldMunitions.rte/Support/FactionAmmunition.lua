@@ -7,27 +7,24 @@ for _, factionId in ipairs(CF.Factions) do
 
 	for i = 1, itemCount do
 		local class = CF.ItmClasses[factionId][i];
+		local item = class and PresetMan:GetPreset(class, CF.ItmPresets[factionId][i], CF.ItmModules[factionId][i]);
 
-		if class == "HeldDevice" or class == "HDFirearm" then
-			local item = PresetMan:GetPreset(class, CF.ItmPresets[factionId][i], CF.ItmModules[factionId][i]);
+		if item and IsHeldDevice(item) and not IsHDFirearm(item) and (ToHeldDevice(item):StringValueExists("RepresentingMagazine") or ToHeldDevice(item):StringValueExists("RepresentingLoad") or ToHeldDevice(item):StringValueExists("RepresentingChambering")) then
+			listedStacks[item:GetModuleAndPresetName()] = i;
+		elseif item and IsHDFirearm(item) and ToHDFirearm(item):StringValueExists("HeldStackClass") then
+			local preset = PresetMan:GetPreset(ToHDFirearm(item):GetStringValue("HeldStackClass"), ToHDFirearm(item):GetStringValue("HeldStack"), PresetMan:GetDataModule(item.ModuleID).FileName);
 
-			if item and class == "HeldDevice" and (ToHeldDevice(item):StringValueExists("RepresentingMagazine") or ToHeldDevice(item):StringValueExists("RepresentingLoad") or ToHeldDevice(item):StringValueExists("RepresentingChambering")) then
-				listedStacks[item:GetModuleAndPresetName()] = i;
-			elseif item and class == "HDFirearm" and ToHDFirearm(item):StringValueExists("HeldStack") then
-				local preset = PresetMan:GetPreset("HeldDevice", ToHDFirearm(item):GetStringValue("HeldStack"), PresetMan:GetDataModule(item.ModuleID).FileName);
+			if preset then
+				local key = preset:GetModuleAndPresetName();
+				local stack = stacksByKey[key];
 
-				if preset then
-					local key = preset:GetModuleAndPresetName();
-					local stack = stacksByKey[key];
-
-					if not stack then
-						stack = { key = key, preset = ToHeldDevice(preset), firearmIndices = {} };
-						stacksByKey[key] = stack;
-						table.insert(stacks, stack);
-					end
-
-					table.insert(stack.firearmIndices, i);
+				if not stack then
+					stack = { key = key, preset = ToHeldDevice(preset), firearmIndices = {} };
+					stacksByKey[key] = stack;
+					table.insert(stacks, stack);
 				end
+
+				table.insert(stack.firearmIndices, i);
 			end
 		end
 	end
@@ -40,7 +37,7 @@ for _, factionId in ipairs(CF.Factions) do
 			CF.ItmNames[factionId][index] = stack.preset.PresetName;
 			CF.ItmPresets[factionId][index] = stack.preset.PresetName;
 			CF.ItmModules[factionId][index] = PresetMan:GetDataModule(stack.preset.ModuleID).FileName;
-			CF.ItmClasses[factionId][index] = "HeldDevice";
+			CF.ItmClasses[factionId][index] = stack.preset.ClassName;
 			CF.ItmPrices[factionId][index] = stack.preset:GetGoldValue(0, 1, 1);
 			CF.ItmDescriptions[factionId][index] = stack.preset.Description;
 		elseif CF.ItmUnlockData[factionId][index] == 0 then

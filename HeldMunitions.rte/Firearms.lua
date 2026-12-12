@@ -269,18 +269,24 @@ do
 
 	-- Keyed by the qualified magazine, or "Load: " and the load; each lists its supplied stacks in load order.
 	local suppliedStacks = {};
+	-- A stack is any held device but a gun, and a preset is found only by its exact class; keyed by the qualified stack.
+	local stackClasses = {};
 
 	for module in PresetMan.Modules do
 		for entity in module.Presets do
-			-- A stack made here is Stamped, a copy of a supplied one carrying SuppliedBy, or a WorkingCopy, and is not itself supplied.
-			if entity.ClassName == "HeldDevice" and not (entity:IsInGroup("Stamped") or entity:IsInGroup("WorkingCopy") or ToHeldDevice(entity):StringValueExists("SuppliedBy")) then
+			if IsHeldDevice(entity) and not IsHDFirearm(entity) then
 				local stack = ToHeldDevice(entity);
-				local load = stack:StringValueExists("RepresentingLoad") and stack:GetStringValue("RepresentingLoad") or stack:StringValueExists("RepresentingChambering") and stack:GetStringValue("RepresentingChambering");
-				local represented = stack:StringValueExists("RepresentingMagazine") and stack:GetStringValue("RepresentingMagazine") or load and "Load: " .. load;
+				stackClasses[stack:GetModuleAndPresetName()] = stack.ClassName;
 
-				if represented then
-					suppliedStacks[represented] = suppliedStacks[represented] or {};
-					table.insert(suppliedStacks[represented], stack);
+				-- A stack made here is Stamped, a copy of a supplied one carrying SuppliedBy, or a WorkingCopy, and is not itself supplied.
+				if not (stack:IsInGroup("Stamped") or stack:IsInGroup("WorkingCopy") or stack:StringValueExists("SuppliedBy")) then
+					local load = stack:StringValueExists("RepresentingLoad") and stack:GetStringValue("RepresentingLoad") or stack:StringValueExists("RepresentingChambering") and stack:GetStringValue("RepresentingChambering");
+					local represented = stack:StringValueExists("RepresentingMagazine") and stack:GetStringValue("RepresentingMagazine") or load and "Load: " .. load;
+
+					if represented then
+						suppliedStacks[represented] = suppliedStacks[represented] or {};
+						table.insert(suppliedStacks[represented], stack);
+					end
 				end
 			end
 		end
@@ -323,7 +329,8 @@ do
 					firearm:SetStringValue("HeldStack", module.FileName .. "/" .. firearm:GetStringValue("HeldStack"));
 				end
 
-				local namedStack = armed and firearm:StringValueExists("HeldStack") and editablePreset("HeldDevice", firearm:GetStringValue("HeldStack"));
+				local heldStack = firearm:GetStringValue("HeldStack");
+				local namedStack = armed and stackClasses[heldStack] and editablePreset(stackClasses[heldStack], heldStack);
 
 				-- A stack the gun names is kept, unless it was stamped and something supplied has come since.
 				if namedStack and not namedStack:IsInGroup("Stamped") then
@@ -382,8 +389,8 @@ do
 		local moduleName = PresetMan:GetDataModule(moduleID).FileName;
 		local suppliedName = supplied:GetModuleAndPresetName();
 
-		if not editablePreset("HeldDevice", moduleName .. "/" .. supplied.PresetName) then
-			addCopy("HeldDevice", ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), moduleID, function(copy)
+		if not editablePreset(supplied.ClassName, moduleName .. "/" .. supplied.PresetName) then
+			addCopy(supplied.ClassName, ToHeldDevice(MovableMan:FindObjectByUniqueID(supplied.UniqueID)), moduleID, function(copy)
 				copy:SetStringValue("SuppliedBy", suppliedName);
 
 				-- Copies in different modules merge.
@@ -393,7 +400,7 @@ do
 			end);
 		end
 
-		local stack = editablePreset("HeldDevice", moduleName .. "/" .. supplied.PresetName);
+		local stack = editablePreset(supplied.ClassName, moduleName .. "/" .. supplied.PresetName);
 		-- A preset of that name the home module had of its own is not a copy, and not what is meant.
 		return stack and stack:GetStringValue("SuppliedBy") == suppliedName and ToHeldDevice(stack) or nil;
 	end
@@ -421,7 +428,8 @@ do
 			stack = homeSuppliedStack(group.represented, group.moduleID);
 
 			for _, firearm in ipairs(not stack and group.firearms or {}) do
-				local stamped = firearm:StringValueExists("HeldStack") and editablePreset("HeldDevice", firearm:GetStringValue("HeldStack"));
+				local heldStack = firearm:GetStringValue("HeldStack");
+				local stamped = stackClasses[heldStack] and editablePreset(stackClasses[heldStack], heldStack);
 				stack = stamped and ToHeldDevice(stamped) or stack;
 			end
 		end
@@ -497,9 +505,11 @@ do
 		end
 
 		for _, firearm in ipairs(stack and group.firearms or {}) do
-			if firearm:StringValueExists("HeldStack") and firearm:GetStringValue("HeldStack") ~= stack:GetModuleAndPresetName() then
+			local heldStack = firearm:GetStringValue("HeldStack");
+
+			if stackClasses[heldStack] and heldStack ~= stack:GetModuleAndPresetName() then
 				-- Only a stamped stack is replaced. It stays registered, so saves holding it still load, but is hidden as a supplied stack is.
-				local replaced = editablePreset("HeldDevice", firearm:GetStringValue("HeldStack"));
+				local replaced = editablePreset(stackClasses[heldStack], heldStack);
 
 				if replaced then
 					replaced:RemoveFromGroup("Tools");
@@ -508,6 +518,7 @@ do
 			end
 
 			firearm:SetStringValue("HeldStack", stack:GetModuleAndPresetName());
+			firearm:SetStringValue("HeldStackClass", stack.ClassName);
 
 			if not firearm:NumberValueExists("FreeMagazines") then
 				firearm:SetNumberValue("FreeMagazines", freeMagazines);

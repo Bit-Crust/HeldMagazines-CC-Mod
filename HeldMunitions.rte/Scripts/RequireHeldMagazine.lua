@@ -18,6 +18,7 @@ function Create(self)
 	local preset = PresetMan:GetPreset("HDFirearm", self.PresetName, self.ModuleName);
 	self.firearmPreset = preset and ToHDFirearm(preset) or self;
 	self.heldStack = self.firearmPreset:GetStringValue("HeldStack");
+	self.heldStackClass = self.firearmPreset:GetStringValue("HeldStackClass");
 	-- Keyed by Magazine: <key> or Load: <load>; the qualified magazine the gun loads for it, or false.
 	self.magazinesOfStacks = {};
 	self.foreignNext = false;
@@ -37,7 +38,7 @@ function Update(self)
 	rootParent = ToAHuman(rootParent);
 
 	if self:GetNumberValue("FreeMagazines") > 0 then
-		local freeStack = CreateHeldDevice(self.heldStack, self.ModuleName);
+		local freeStack = _G["Create" .. self.heldStackClass](self.heldStack, self.ModuleName);
 		freeStack:SendMessage("set_stack", self:GetNumberValue("FreeMagazines") * freeStack:GetNumberValue("DropQuantity"));
 		rootParent:AddInventoryItem(freeStack);
 		-- Zeroed, not removed: a save is a CopyOf the preset plus the values still present, so a removed value comes back from the preset on load.
@@ -109,7 +110,7 @@ function Update(self)
 			carried = carried + count;
 
 			if not menuStackOfKey[mapKey] then
-				local preset = PresetMan:GetPreset("HeldDevice", item.PresetName, item.ModuleName);
+				local preset = PresetMan:GetPreset(item.ClassName, item.PresetName, item.ModuleName);
 				menuStackOfKey[mapKey] = { key = mapKey, name = item.PresetName, count = 0, slice = preset and ToHeldDevice(preset):StringValueExists("MunitionsSlice") and ToHeldDevice(preset):GetStringValue("MunitionsSlice") or "HeldMunitions.rte/Held Munitions Stack" };
 				table.insert(menuStacks, menuStackOfKey[mapKey]);
 			end

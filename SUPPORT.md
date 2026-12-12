@@ -27,12 +27,12 @@ A supplied stack must be invisible everywhere a buyable preset is listed. `Buyab
 
 ## Contract
 
-On a supplied stack, a `HeldDevice` in any module:
+On a supplied stack, any held device but a gun (a `HeldDevice`, `ThrownDevice` or `TDExplosive`, which goes off when thrown), in any module:
 - `RepresentingMagazine` (StringValue): the magazine's module and preset name, `Module.rte/Magazine Preset`. A held round has `RepresentingLoad` instead: the load, unqualified. `RepresentingChambering`, the chambering, is still read as its standard load.
 - `MissionCritical = 1`, `RandomWeight = 0`, and no buy menu group.
 - Optional: `StackRepresented`, `DropQuantity`, `MassPerStack`, `StackOf`. Without them: 1, 1, `Mass / StackRepresented`, and, for a copy in another module, its original's module and preset name, so copies merge.
 - Optional: `MunitionsSlice` (StringValue): the module and preset name of a `PieSlice` to list the stack with in the munitions menu, for its own icon; its `PresetName`, `Description` and function are replaced. Without it, `HeldMunitions.rte/Held Munitions Stack`.
-- No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `BaseMunitions.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden.
+- No `ScriptPath` to anything of ours and no `CopyOf` of anything of ours, since either would fail to load without us. Adoption adds `HeldStack.lua`. `BaseMunitions.rte/Devices/Supplied.ini` is a base to copy into the supplier's own module: `Held Stack`'s physical properties, hidden, and a pistol's wounds and gibs; a stack copying it gives its own sprite and `AtomGroup`.
 - Not in the group `Stamped`, and no `SuppliedBy`: these mark the stacks we make.
 
 On a gun, all optional:
