@@ -80,7 +80,7 @@ AddAmmo = Magazine
 	RegularRound = Round
 		CopyOf = Round AP 7.62x39
 	TracerRound = Round
-		CopyOf = Round AP 7.62x39
+		CopyOf = Tracer AP 7.62x39
 	AddCustomValue = StringValue
 		FeedPattern = AK
 ```

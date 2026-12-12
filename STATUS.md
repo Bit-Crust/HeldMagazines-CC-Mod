@@ -78,6 +78,7 @@ A stack no hooked gun has as its own, a supplied load's, is given to no faction,
 - A magazine holds one regular and one tracer round preset, and only `RoundCount` can be set from Lua, not the round; loads share a magazine only by writing over its round preset (Retyping rounds).
 - The engine fires the magazine's round, so a magazine of another load, moved to a gun without a round of that load of its own, fires with its first gun's ballistics. Two magazines share a pattern only when assigned by hand.
 - A reload swaps the whole magazine and replaces the MO, so handles to it don't survive.
+- A tube is the one gun whose real magazine never changes, yet its engine `Magazine` is replaced most often: `ShotgunReload.lua` does a whole reload per shell. So what a tube holds is kept on the gun (`TubeLoads`), not on its magazine. To be cleaned up in the engine eventually; no fix yet in mind.
 - An icon is `IconFile`, else sprite frame 0 (`MOSprite.h:187`); attachables never figure in it. Lua can't set a sprite or icon, or read a sprite's path, in release or development. So stacks can't show their count or contents, and a stamped stack carrying the gun's magazine has `Held Magazine Stereotype`'s placeholder icon, Base's battle rifle magazine; only a supplied stack has its own.
 
 ## Decided
