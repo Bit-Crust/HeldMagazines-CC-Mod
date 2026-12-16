@@ -4,7 +4,7 @@ Targets v6.2.2. Tested in-game with every base game item and about twice as many
 
 ## History
 
-The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26, CCCP stash 2025-04-27) are in commit `c3b998c` under `archive/`, with their origins in that commit's `STATUS.md`. `HeldMunitions.rte`, named `HeldMagazines.rte` until it grew past magazines, is built from the newest one, which was written against the CCCP development branch of that time.
+The four prototype versions (WH40k 2025-04-08 and 2025-04-15, Discord 2025-04-26, CCCP stash 2025-04-27) are in commit `bcc9e8b` under `archive/`, with their origins in that commit's `STATUS.md`. `HeldMunitions.rte`, named `HeldMagazines.rte` until it grew past magazines, is built from the newest one, which was written against the CCCP development branch of that time.
 
 ## Modules
 
